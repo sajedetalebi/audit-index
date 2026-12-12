@@ -1,0 +1,172 @@
+import json
+import shutil
+import subprocess
+import sys
+
+from pathlib import Path
+
+FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "vuln-spring-kotlin"
+PROJECT = FIXTURE.parents[1]
+
+
+def run_cli(tmp_path, *args, db):
+    full = [sys.executable, "-m", "audit_index.cli", *args, "--db", str(db)]
+    result = subprocess.run(
+        full, capture_output=True, text=True, cwd=PROJECT
+    )
+    try:
+        out = json.loads(result.stdout)
+    except json.JSONDecodeError:
+        out = None
+    return result, out
+
+
+def build(db, root=FIXTURE):
+    result, out = run_cli(None, "build", "--root", str(root), db=db)
+    assert result.returncode == 0, result.stderr
+    return out
+
+
+def test_build_and_overview(tmp_path):
+    db = tmp_path / "i.db"
+    out = build(db)
+    assert out["query"] == "build"
+    assert out["meta"]["truncated"] is False
+    result, out = run_cli(tmp_path, "overview", db=db)
+    assert result.returncode == 0, result.stderr
+    assert out["meta"]["est_tokens"] <= 2000
+    entrypoints = next(
+        x["entrypoints"] for x in out["results"] if "entrypoints" in x
+    )
+    fqns = [e["fqn"] for e in entrypoints]
+    assert any("OrderController" in f for f in fqns)
+    assert any("WebhookController" in f for f in fqns)
+    languages = next(x["languages"] for x in out["results"] if "languages" in x)
+    assert languages["kotlin"] >= 12
+
+
+def test_search_entrypoint_finds_controller(tmp_path):
+    db = tmp_path / "i.db"
+    build(db)
+    result, out = run_cli(tmp_path, "search", "--kind", "entrypoint", db=db)
+    assert result.returncode == 0
+    assert any("OrderController" in e["fqn"] for e in out["results"])
+
+
+def test_source_returns_original_lines(tmp_path):
+    db = tmp_path / "i.db"
+    build(db)
+    result, out = run_cli(
+        tmp_path,
+        "source",
+        "--symbol",
+        "com.example.vuln.OrderController",
+        db=db,
+    )
+    assert result.returncode == 0
+    texts = [e["text"] for e in out["results"] if "text" in e]
+    assert any("class OrderController" in t for t in texts)
+
+
+def test_neighbors_depth1(tmp_path):
+    db = tmp_path / "i.db"
+    build(db)
+    result, out = run_cli(
+        tmp_path,
+        "neighbors",
+        "--symbol",
+        "com.example.vuln.OrderController",
+        "--depth",
+        "1",
+        db=db,
+    )
+    assert result.returncode == 0
+    refs = [e["from_ref"] for e in out["results"]] + [
+        e["to_ref"] for e in out["results"]
+    ]
+    assert "file:src/main/kotlin/com/example/vuln/OrderController.kt" in refs
+
+
+def test_max_tokens_truncates_with_working_cursor(tmp_path):
+    db = tmp_path / "i.db"
+    build(db)
+    result, out = run_cli(
+        tmp_path,
+        "source",
+        "--symbol",
+        "com.example.vuln.OrderController",
+        "--max-tokens",
+        "12",
+        db=db,
+    )
+    assert result.returncode == 0
+    assert out["meta"]["truncated"] is True
+    cursor = out["meta"]["continuation"]
+    assert cursor is not None
+    first_lines = {e.get("line_no") for e in out["results"] if "line_no" in e}
+    result2, out2 = run_cli(
+        tmp_path,
+        "source",
+        "--symbol",
+        "com.example.vuln.OrderController",
+        "--max-tokens",
+        "12",
+        "--continuation",
+        json.dumps(cursor),
+        db=db,
+    )
+    assert result2.returncode == 0
+    second_lines = {e.get("line_no") for e in out2["results"] if "line_no" in e}
+    assert first_lines.isdisjoint(second_lines)
+    assert 1 not in second_lines  # no overlap with the first window
+
+
+def test_affected_after_commit(tmp_path):
+    scratch = tmp_path / "scratch"
+    shutil.copytree(FIXTURE, scratch)
+
+    def git(*args):
+        subprocess.run(
+            ["git", "-C", str(scratch), *args], check=True, capture_output=True
+        )
+
+    git("init", "-q")
+    git("config", "user.email", "t@t.ir")
+    git("config", "user.name", "T T")
+    git("add", ".")
+    git("commit", "-q", "-m", "base")
+    db = tmp_path / "i.db"
+    build(db, root=scratch)
+    new = scratch / "src/main/kotlin/com/example/vuln/NewController.kt"
+    new.write_text(
+        "package com.example.vuln\n\n"
+        "import org.springframework.web.bind.annotation.GetMapping\n"
+        "import org.springframework.web.bind.annotation.RestController\n\n"
+        "@RestController\n"
+        "class NewController {\n\n"
+        '    @GetMapping("/api/new")\n'
+        '    fun newEndpoint(): String = "new"\n'
+        "}\n"
+    )
+    git("add", ".")
+    git("commit", "-q", "-m", "add controller")
+    build(db, root=scratch)
+    result, out = run_cli(
+        tmp_path, "affected", "--base", "HEAD~1", "--head", "HEAD", db=db
+    )
+    assert result.returncode == 0
+    names = [s for e in out["results"] for s in e["symbol_fqns"]]
+    assert any("NewController" in n for n in names)
+
+
+def test_traversal_rejected(tmp_path):
+    db = tmp_path / "i.db"
+    build(db)
+    result, out = run_cli(
+        tmp_path, "source", "--symbol", "../../etc/passwd", db=db
+    )
+    assert result.returncode != 0
+    assert "error" in out
+    result2, out2 = run_cli(tmp_path, "tree", "--path", "../outside", db=db)
+    assert result2.returncode != 0
+    assert "error" in out2

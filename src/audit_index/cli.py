@@ -1,2 +1,229 @@
+import argparse
+import hashlib
+import json
+import sys
+
+from pathlib import Path
+
+from audit_index.db import Database
+from audit_index.envelope import estimate_tokens, render_envelope, truncate_results
+from audit_index.inventory import resolve_within
+from audit_index.queries import affected, neighbors, overview, search, source, tree
+
+
+def _default_db(root: Path | None) -> Path:
+    base = Path.home() / ".cache" / "audit-index"
+    if root is not None:
+        h = hashlib.sha256(str(root.resolve()).encode()).hexdigest()[:12]
+        return base / f"{h}.db"
+    return base / "default.db"
+
+
+def _fail(message: str) -> None:
+    print(json.dumps({"error": message}))
+    sys.exit(1)
+
+
+def _emit(
+    query: str, results: list[dict], snap: str, max_tokens: int
+) -> None:
+    kept, cursor = truncate_results(results, max_tokens)
+    est = sum(estimate_tokens(json.dumps(i, sort_keys=True)) for i in kept)
+    print(
+        json.dumps(
+            render_envelope(
+                query,
+                kept,
+                snapshot_id=snap,
+                max_tokens=max_tokens,
+                truncated=cursor is not None,
+                continuation=cursor,
+                est_tokens=est,
+            )
+        )
+    )
+
+
+def _open_db(args) -> tuple[Database, str, str]:
+    db_path = args.db or _default_db(getattr(args, "root", None))
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    db = Database(db_path)
+    snap = db.latest_snapshot_id()
+    if snap is None:
+        db.close()
+        _fail("no snapshot found; run 'audit-index build --root PATH' first")
+    root = db.conn.execute(
+        "SELECT root FROM snapshots WHERE id = ?", (snap,)
+    ).fetchone()[0]
+    return db, snap, root
+
+
+def _cmd_build(args) -> None:
+    db = Database(args.db or _default_db(args.root))
+    try:
+        snap = db.rebuild(args.root)
+        count = db.conn.execute(
+            "SELECT file_count FROM snapshots WHERE id = ?", (snap,)
+        ).fetchone()[0]
+    finally:
+        db.close()
+    _emit(
+        "build",
+        [{"snapshot_id": snap, "file_count": count}],
+        snap,
+        args.max_tokens,
+    )
+
+
+def _cmd_overview(args) -> None:
+    db, snap, _root = _open_db(args)
+    try:
+        _emit("overview", overview.query_overview(db, snap, args.max_tokens), snap, args.max_tokens)
+    finally:
+        db.close()
+
+
+def _cmd_tree(args) -> None:
+    db, snap, root = _open_db(args)
+    try:
+        if resolve_within(Path(root), args.path) is None:
+            _fail(f"path escapes repository root: {args.path}")
+        _emit("tree", tree.query_tree(db, snap, args.path, args.depth, args.max_tokens), snap, args.max_tokens)
+    finally:
+        db.close()
+
+
+def _cmd_search(args) -> None:
+    db, snap, _root = _open_db(args)
+    try:
+        try:
+            results = search.query_search(db, snap, args.kind, args.query, args.max_tokens)
+        except ValueError as exc:
+            _fail(str(exc))
+        _emit("search", results, snap, args.max_tokens)
+    finally:
+        db.close()
+
+
+def _cmd_source(args) -> None:
+    db, snap, _root = _open_db(args)
+    try:
+        continuation = None
+        if args.continuation:
+            try:
+                continuation = json.loads(args.continuation)
+            except json.JSONDecodeError:
+                _fail("--continuation must be JSON")
+        try:
+            entries, cursor = source.query_source(
+                db, snap, args.symbol, args.context, args.max_tokens, continuation
+            )
+        except KeyError:
+            _fail(f"symbol not found: {args.symbol}")
+        except ValueError as exc:
+            _fail(str(exc))
+        est = sum(estimate_tokens(json.dumps(e, sort_keys=True)) for e in entries)
+        print(
+            json.dumps(
+                render_envelope(
+                    "source",
+                    entries,
+                    snapshot_id=snap,
+                    max_tokens=args.max_tokens,
+                    truncated=cursor is not None,
+                    continuation=cursor,
+                    est_tokens=est,
+                )
+            )
+        )
+    finally:
+        db.close()
+
+
+def _cmd_neighbors(args) -> None:
+    db, snap, _root = _open_db(args)
+    try:
+        _emit(
+            "neighbors",
+            neighbors.query_neighbors(
+                db, snap, args.symbol, args.direction, args.depth, args.max_tokens
+            ),
+            snap,
+            args.max_tokens,
+        )
+    finally:
+        db.close()
+
+
+def _cmd_affected(args) -> None:
+    db, snap, _root = _open_db(args)
+    try:
+        results = affected.query_affected(
+            db, snap, args.base, args.head, args.max_tokens
+        )
+        if results is None:
+            _fail(f"git diff failed for {args.base}..{args.head}")
+        _emit("affected", results, snap, args.max_tokens)
+    finally:
+        db.close()
+
+
 def main() -> None:
-    raise SystemExit("not implemented")
+    parser = argparse.ArgumentParser(prog="audit-index")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    def common(p):
+        p.add_argument("--db", type=Path, default=None)
+        p.add_argument("--max-tokens", type=int, default=2000)
+
+    build = sub.add_parser("build")
+    build.add_argument("--root", type=Path, required=True)
+    common(build)
+
+    overview_p = sub.add_parser("overview")
+    common(overview_p)
+
+    tree_p = sub.add_parser("tree")
+    tree_p.add_argument("--path", default="")
+    tree_p.add_argument("--depth", type=int, default=1)
+    common(tree_p)
+
+    search_p = sub.add_parser("search")
+    search_p.add_argument("--kind", required=True)
+    search_p.add_argument("--query", default=None)
+    common(search_p)
+
+    source_p = sub.add_parser("source")
+    source_p.add_argument("--symbol", required=True)
+    source_p.add_argument("--context", type=int, default=5)
+    source_p.add_argument("--continuation", default=None)
+    common(source_p)
+
+    neighbors_p = sub.add_parser("neighbors")
+    neighbors_p.add_argument("--symbol", required=True)
+    neighbors_p.add_argument(
+        "--direction", choices=["both", "in", "out"], default="both"
+    )
+    neighbors_p.add_argument("--depth", type=int, default=1)
+    common(neighbors_p)
+
+    affected_p = sub.add_parser("affected")
+    affected_p.add_argument("--base", required=True)
+    affected_p.add_argument("--head", required=True)
+    common(affected_p)
+
+    args = parser.parse_args()
+    dispatch = {
+        "build": _cmd_build,
+        "overview": _cmd_overview,
+        "tree": _cmd_tree,
+        "search": _cmd_search,
+        "source": _cmd_source,
+        "neighbors": _cmd_neighbors,
+        "affected": _cmd_affected,
+    }
+    dispatch[args.command](args)
+
+
+if __name__ == "__main__":
+    main()
