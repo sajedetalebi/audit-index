@@ -39,6 +39,17 @@ SINK_PATTERNS = [
     ("Statement.declared", r"\b(?:Statement|PreparedStatement)\b\s+\w+\s*="),
 ]
 
+# Textual matches for literal credentials in source. Syntactic only:
+# every hit must be verified by reading the original source.
+SECRET_PATTERNS = [
+    (
+        "hardcoded_secret",
+        r"(?i)\b(secret\w*|passw(?:or)?d\w*|passwd\w*|api[_-]?key\w*|"
+        r"apikey\w*|access[_-]?token\w*|jwt\w*|private[_-]?key\w*)"
+        r"\b\s*[:=]\s*[\"'][^\"']{6,}[\"']",
+    ),
+]
+
 
 @dataclass
 class SymbolRecord:
@@ -184,6 +195,11 @@ def _collect_sinks(text: bytes, indicators: list[Indicator]) -> None:
             if re.search(pattern.encode(), line):
                 indicators.append(
                     Indicator(kind="dangerous_sink", detail=label, line=i + 1)
+                )
+        for label, pattern in SECRET_PATTERNS:
+            if re.search(pattern.encode(), line):
+                indicators.append(
+                    Indicator(kind="hardcoded_secret", detail=label, line=i + 1)
                 )
 
 

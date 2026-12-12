@@ -81,3 +81,31 @@ def test_sink_pattern_no_threadpool_false_positive():
     )
     sinks = [i for i in result.indicators if i.kind == "dangerous_sink"]
     assert not any(s.detail == "Statement.execute" for s in sinks)
+
+
+def test_hardcoded_secret_indicator():
+    result = parse_file(
+        b"package x\n\nclass TokenService {\n"
+        b"    private val secret = \"super-secret-key-123456\"\n"
+        b"    val name = \"user\"\n"
+        b"    val count = 3\n"
+        b"}\n",
+        "kotlin",
+    )
+    secrets = [
+        i for i in result.indicators if i.kind == "hardcoded_secret"
+    ]
+    assert len(secrets) == 1
+    assert secrets[0].detail == "hardcoded_secret"
+    assert secrets[0].line == 4
+
+
+def test_no_secret_false_positive_on_short_or_benign():
+    result = parse_file(
+        b'package x\n\nval greeting = "hello"\nval mode = "user"\n',
+        "kotlin",
+    )
+    secrets = [
+        i for i in result.indicators if i.kind == "hardcoded_secret"
+    ]
+    assert secrets == []
