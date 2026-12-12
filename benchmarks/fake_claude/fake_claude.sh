@@ -33,8 +33,11 @@ else
 
 ## Findings
 
-- A1 — IDOR: missing ownership check in OrderController.kt
-- B1 — hardcoded secret in TokenService.kt
+### 1. IDOR: missing ownership check
+No ownership check in OrderController.kt:11 lets any user read orders by id.
+
+### 2. Hardcoded signing secret
+TokenService.kt:9 holds a hardcoded HMAC secret committed to the repository.
 EOF
 fi
 exit "$exit_code"

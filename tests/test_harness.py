@@ -75,8 +75,9 @@ def test_extract_findings_cloudflare_and_bughunter(tmp_path):
     _run_fake(tmp_path, projects, out_bh, FAKE_SKILL="bughunter")
     bh = extract_findings(out_bh, "bughunter")
     assert bh is not None
-    assert {f["fingerprint"] for f in bh} == {"A1", "B1"}
+    assert {f["fingerprint"] for f in bh} == {"BH-1", "BH-2"}
     assert any("TokenService.kt" in f for f in bh[1]["files"])
+    assert any("OrderController.kt" in f for f in bh[0]["files"])
 
     assert extract_findings(tmp_path / "missing", "cloudflare") is None
 
@@ -95,6 +96,7 @@ def test_run_one_records_outcome(tmp_path):
             str(FAKE),
             timeout_sec=30,
             projects_dir=projects,
+            session_prefix="fake-",
         )
     finally:
         del os.environ["FAKE_PROJECTS"]
@@ -106,10 +108,41 @@ def test_run_one_records_outcome(tmp_path):
     assert outcome.output_dir.is_dir()
 
 
+def test_run_one_ignores_foreign_sessions(tmp_path):
+    projects = tmp_path / "projects"
+    projects.mkdir()
+    scratch = tmp_path / "scratch"
+    os.environ["FAKE_PROJECTS"] = str(projects)
+    os.environ["FAKE_OUT"] = str(scratch / "output")
+    # a concurrent session elsewhere must not be attributed to the run
+    foreign = projects / "other-project"
+    foreign.mkdir()
+    (foreign / "other.jsonl").write_text("{}\n")
+    try:
+        outcome = run_one(
+            VARIANT_SPECS["A"],
+            FIXTURE,
+            scratch,
+            str(FAKE),
+            timeout_sec=30,
+            projects_dir=projects,
+            session_prefix="fake-",
+        )
+    finally:
+        del os.environ["FAKE_PROJECTS"]
+        del os.environ["FAKE_OUT"]
+    names = [p.name for p in outcome.transcript_paths]
+    assert names != ["other.jsonl"]
+    assert len(outcome.transcript_paths) == 1
+    assert "other.jsonl" not in names
+
+
 def test_failed_run_recorded_as_failed(tmp_path):
     projects = tmp_path / "projects"
     projects.mkdir()
     os.environ["FAKE_EXIT"] = "1"
+    os.environ["FAKE_PROJECTS"] = str(projects)
+    os.environ["FAKE_OUT"] = str(tmp_path / "scratch" / "output")
     try:
         outcome = run_one(
             VARIANT_SPECS["A"],
@@ -118,9 +151,12 @@ def test_failed_run_recorded_as_failed(tmp_path):
             str(FAKE),
             timeout_sec=30,
             projects_dir=projects,
+            session_prefix="fake-",
         )
     finally:
         del os.environ["FAKE_EXIT"]
+        del os.environ["FAKE_PROJECTS"]
+        del os.environ["FAKE_OUT"]
     assert outcome.failed is True
     assert outcome.exit_code == 1
 

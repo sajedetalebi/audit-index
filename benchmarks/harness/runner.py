@@ -40,6 +40,11 @@ def stage_fixture(fixture_dir: Path, scratch_dir: Path) -> Path:
     return staged
 
 
+def _project_slug(path: Path) -> str:
+    """Claude Code's project-dir naming: absolute path with / -> -."""
+    return "-" + str(path.resolve()).lstrip("/").replace("/", "-")
+
+
 def run_one(
     spec: VariantSpec,
     fixture_dir: Path,
@@ -48,6 +53,7 @@ def run_one(
     timeout_sec: int,
     projects_dir: Path | None = None,
     permission_mode: str = "default",
+    session_prefix: str | None = None,
 ) -> RunOutcome:
     """One headless benchmark run. Never executes repository code except
     the audit-index build for variant D (which is our own tooling).
@@ -55,10 +61,15 @@ def run_one(
     permission_mode is per-run policy: live runs pass "bypassPermissions"
     only with explicit user sign-off at the pilot/matrix gates (design
     §7); tests and dry runs keep the default.
+
+    session_prefix scopes transcript discovery to the run's own project
+    dir (default: the staged fixture's project slug) so concurrent
+    sessions elsewhere are never attributed to this run.
     """
     projects = projects_dir or (Path.home() / ".claude" / "projects")
     staged = stage_fixture(fixture_dir, scratch_dir)
     output_dir = scratch_dir / "output"
+    prefix = session_prefix or _project_slug(staged)
 
     db_path = None
     if spec.db_path is not None or "adapter" in spec.extra_parts:
@@ -94,7 +105,11 @@ def run_one(
         exit_code = -1
         stdout_tail = "TIMEOUT"
     duration = time.monotonic() - start
-    transcripts = discover_new_sessions(before, projects)
+    transcripts = [
+        p
+        for p in discover_new_sessions(before, projects)
+        if prefix in str(p)
+    ]
     return RunOutcome(
         failed=(exit_code != 0),
         exit_code=exit_code,

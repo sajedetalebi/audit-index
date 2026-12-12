@@ -1,0 +1,51 @@
+scratch: /var/folders/xr/m9rgjh0d6bg04gmkc0k_1pdh0000gn/T/tmp.8z22rrWPdb
+src_ref: 1b93bffd57242171f6963f7e2479a5b589f80863
+run1_duration_sec: 1727
+--- run1 (cloudflare) sessions:
+/Users/sajede/.claude/projects/-Users-sajede-Developer-mediation-docs/1c4759e3-fe34-4100-bad3-0ecf369c4c2e.jsonl
+/Users/sajede/.claude/projects/-Users-sajede-Developer-personal-ai-UpgradeGuard/167b4f1c-cb3c-49bf-bb7f-cc05a238e881.jsonl
+/Users/sajede/.claude/projects/-Users-sajede-Developer-personal-ai-UpgradeGuard/2f1e85d0-2245-47b9-9853-27838a07d2e9.jsonl
+/Users/sajede/.claude/projects/-Users-sajede-Developer-personal-ai-UpgradeGuard/2f1e85d0-2245-47b9-9853-27838a07d2e9/subagents/agent-a75b37069b23f7dc2.jsonl
+/Users/sajede/.claude/projects/-Users-sajede-Developer-personal-ai-UpgradeGuard/2f1e85d0-2245-47b9-9853-27838a07d2e9/subagents/agent-a9fea69e78cb61271.jsonl
+/Users/sajede/.claude/projects/-Users-sajede-Developer-tapsell-tapsell-audit-index/209ab817-ecab-4ca6-a23f-473081dcf841.jsonl
+/Users/sajede/.claude/projects/-Users-sajede-Developer-tapsell-tapsell-gateway/116ed992-56a8-490e-80bd-6cc55b5b77a8.jsonl
+/Users/sajede/.claude/projects/-Users-sajede-Developer-tapsell-tapsell-gateway/db617c8f-2e77-4dbb-95e8-f714c924b122.jsonl
+/Users/sajede/.claude/projects/-private-var-folders-xr-m9rgjh0d6bg04gmkc0k-1pdh0000gn-T-tmp-8z22rrWPdb-fixture/10c82c05-0c9e-4bd0-821d-9c097bf94e05.jsonl
+/Users/sajede/.claude/projects/-private-var-folders-xr-m9rgjh0d6bg04gmkc0k-1pdh0000gn-T-tmp-8z22rrWPdb-fixture/10c82c05-0c9e-4bd0-821d-9c097bf94e05/subagents/agent-a116f160658722523.jsonl
+/Users/sajede/.claude/projects/-private-var-folders-xr-m9rgjh0d6bg04gmkc0k-1pdh0000gn-T-tmp-8z22rrWPdb-fixture/10c82c05-0c9e-4bd0-821d-9c097bf94e05/subagents/agent-a1ceb3458a2782603.jsonl
+/Users/sajede/.claude/projects/-private-var-folders-xr-m9rgjh0d6bg04gmkc0k-1pdh0000gn-T-tmp-8z22rrWPdb-fixture/10c82c05-0c9e-4bd0-821d-9c097bf94e05/subagents/agent-a293d1f0012ef545c.jsonl
+/Users/sajede/.claude/projects/-private-var-folders-xr-m9rgjh0d6bg04gmkc0k-1pdh0000gn-T-tmp-8z22rrWPdb-fixture/10c82c05-0c9e-4bd0-821d-9c097bf94e05/subagents/agent-a2da2c0a4fe08e8ce.jsonl
+/Users/sajede/.claude/projects/-private-var-folders-xr-m9rgjh0d6bg04gmkc0k-1pdh0000gn-T-tmp-8z22rrWPdb-fixture/10c82c05-0c9e-4bd0-821d-9c097bf94e05/subagents/agent-a86c29ef3a17aaa02.jsonl
+/Users/sajede/.claude/projects/-private-var-folders-xr-m9rgjh0d6bg04gmkc0k-1pdh0000gn-T-tmp-8z22rrWPdb-fixture/10c82c05-0c9e-4bd0-821d-9c097bf94e05/subagents/agent-a8f1d12a291a196a3.jsonl
+/Users/sajede/.claude/projects/-private-var-folders-xr-m9rgjh0d6bg04gmkc0k-1pdh0000gn-T-tmp-8z22rrWPdb-fixture/10c82c05-0c9e-4bd0-821d-9c097bf94e05/subagents/agent-a95735e8553506702.jsonl
+/Users/sajede/.claude/projects/-private-var-folders-xr-m9rgjh0d6bg04gmkc0k-1pdh0000gn-T-tmp-8z22rrWPdb-fixture/10c82c05-0c9e-4bd0-821d-9c097bf94e05/subagents/agent-ab53e9fb82ba5c2fd.jsonl
+/Users/sajede/.claude/projects/-private-var-folders-xr-m9rgjh0d6bg04gmkc0k-1pdh0000gn-T-tmp-8z22rrWPdb-fixture/10c82c05-0c9e-4bd0-821d-9c097bf94e05/subagents/agent-abe735f5620884042.jsonl
+/Users/sajede/.claude/projects/-private-var-folders-xr-m9rgjh0d6bg04gmkc0k-1pdh0000gn-T-tmp-8z22rrWPdb-fixture/10c82c05-0c9e-4bd0-821d-9c097bf94e05/subagents/agent-af9651bfa00649419.jsonl
+run2_duration_sec: 903
+--- run2 (bughunter) sessions:
+/Users/sajede/.claude/projects/-Users-sajede-Developer-personal-ai-UpgradeGuard/167b4f1c-cb3c-49bf-bb7f-cc05a238e881.jsonl
+/Users/sajede/.claude/projects/-Users-sajede-Developer-personal-ai-UpgradeGuard/2f1e85d0-2245-47b9-9853-27838a07d2e9.jsonl
+/Users/sajede/.claude/projects/-Users-sajede-Developer-personal-ai-UpgradeGuard/2f1e85d0-2245-47b9-9853-27838a07d2e9/subagents/agent-a9fea69e78cb61271.jsonl
+/Users/sajede/.claude/projects/-Users-sajede-Developer-tapsell-tapsell-audit-index/209ab817-ecab-4ca6-a23f-473081dcf841.jsonl
+/Users/sajede/.claude/projects/-Users-sajede-Developer-tapsell-tapsell-gateway/116ed992-56a8-490e-80bd-6cc55b5b77a8.jsonl
+/Users/sajede/.claude/projects/-Users-sajede-Developer-tapsell-tapsell-gateway/823387dc-4552-4dd8-893b-eff9e6ca357c.jsonl
+/Users/sajede/.claude/projects/-private-var-folders-xr-m9rgjh0d6bg04gmkc0k-1pdh0000gn-T-tmp-8z22rrWPdb-fixture/97e95ee5-3d28-4341-8b00-9e83af390f13.jsonl
+/Users/sajede/.claude/projects/-private-var-folders-xr-m9rgjh0d6bg04gmkc0k-1pdh0000gn-T-tmp-8z22rrWPdb-fixture/97e95ee5-3d28-4341-8b00-9e83af390f13/subagents/agent-a043ca8fdd76fbefd.jsonl
+/Users/sajede/.claude/projects/-private-var-folders-xr-m9rgjh0d6bg04gmkc0k-1pdh0000gn-T-tmp-8z22rrWPdb-fixture/97e95ee5-3d28-4341-8b00-9e83af390f13/subagents/agent-a274c0d116a7c573e.jsonl
+/Users/sajede/.claude/projects/-private-var-folders-xr-m9rgjh0d6bg04gmkc0k-1pdh0000gn-T-tmp-8z22rrWPdb-fixture/97e95ee5-3d28-4341-8b00-9e83af390f13/subagents/agent-a334a893491369e64.jsonl
+/Users/sajede/.claude/projects/-private-var-folders-xr-m9rgjh0d6bg04gmkc0k-1pdh0000gn-T-tmp-8z22rrWPdb-fixture/97e95ee5-3d28-4341-8b00-9e83af390f13/subagents/agent-a38537e7072d836ab.jsonl
+/Users/sajede/.claude/projects/-private-var-folders-xr-m9rgjh0d6bg04gmkc0k-1pdh0000gn-T-tmp-8z22rrWPdb-fixture/97e95ee5-3d28-4341-8b00-9e83af390f13/subagents/agent-a41f009f13711ba00.jsonl
+/Users/sajede/.claude/projects/-private-var-folders-xr-m9rgjh0d6bg04gmkc0k-1pdh0000gn-T-tmp-8z22rrWPdb-fixture/97e95ee5-3d28-4341-8b00-9e83af390f13/subagents/agent-a42caeabb0678bdc3.jsonl
+/Users/sajede/.claude/projects/-private-var-folders-xr-m9rgjh0d6bg04gmkc0k-1pdh0000gn-T-tmp-8z22rrWPdb-fixture/97e95ee5-3d28-4341-8b00-9e83af390f13/subagents/agent-a706796d058be5570.jsonl
+/Users/sajede/.claude/projects/-private-var-folders-xr-m9rgjh0d6bg04gmkc0k-1pdh0000gn-T-tmp-8z22rrWPdb-fixture/97e95ee5-3d28-4341-8b00-9e83af390f13/subagents/agent-a729f45c42e03034a.jsonl
+/Users/sajede/.claude/projects/-private-var-folders-xr-m9rgjh0d6bg04gmkc0k-1pdh0000gn-T-tmp-8z22rrWPdb-fixture/97e95ee5-3d28-4341-8b00-9e83af390f13/subagents/agent-a72b5b3b93a691d9a.jsonl
+/Users/sajede/.claude/projects/-private-var-folders-xr-m9rgjh0d6bg04gmkc0k-1pdh0000gn-T-tmp-8z22rrWPdb-fixture/97e95ee5-3d28-4341-8b00-9e83af390f13/subagents/agent-a800fd53b23d9f1b3.jsonl
+/Users/sajede/.claude/projects/-private-var-folders-xr-m9rgjh0d6bg04gmkc0k-1pdh0000gn-T-tmp-8z22rrWPdb-fixture/97e95ee5-3d28-4341-8b00-9e83af390f13/subagents/agent-a87e172ac5d161b91.jsonl
+/Users/sajede/.claude/projects/-private-var-folders-xr-m9rgjh0d6bg04gmkc0k-1pdh0000gn-T-tmp-8z22rrWPdb-fixture/97e95ee5-3d28-4341-8b00-9e83af390f13/subagents/agent-a95065787552bc6d4.jsonl
+/Users/sajede/.claude/projects/-private-var-folders-xr-m9rgjh0d6bg04gmkc0k-1pdh0000gn-T-tmp-8z22rrWPdb-fixture/97e95ee5-3d28-4341-8b00-9e83af390f13/subagents/agent-aa9aabad1b6226416.jsonl
+/Users/sajede/.claude/projects/-private-var-folders-xr-m9rgjh0d6bg04gmkc0k-1pdh0000gn-T-tmp-8z22rrWPdb-fixture/97e95ee5-3d28-4341-8b00-9e83af390f13/subagents/agent-abc1a0623758af94a.jsonl
+/Users/sajede/.claude/projects/-private-var-folders-xr-m9rgjh0d6bg04gmkc0k-1pdh0000gn-T-tmp-8z22rrWPdb-fixture/97e95ee5-3d28-4341-8b00-9e83af390f13/subagents/agent-abfbff5eab885b948.jsonl
+/Users/sajede/.claude/projects/-private-var-folders-xr-m9rgjh0d6bg04gmkc0k-1pdh0000gn-T-tmp-8z22rrWPdb-fixture/97e95ee5-3d28-4341-8b00-9e83af390f13/subagents/agent-ac3658507b655c481.jsonl
+/Users/sajede/.claude/projects/-private-var-folders-xr-m9rgjh0d6bg04gmkc0k-1pdh0000gn-T-tmp-8z22rrWPdb-fixture/97e95ee5-3d28-4341-8b00-9e83af390f13/subagents/agent-aeab85217906a91a5.jsonl
+/Users/sajede/.claude/projects/-private-var-folders-xr-m9rgjh0d6bg04gmkc0k-1pdh0000gn-T-tmp-8z22rrWPdb-fixture/97e95ee5-3d28-4341-8b00-9e83af390f13/subagents/agent-af5cb6863ed3dd2b4.jsonl
+/Users/sajede/.claude/projects/-private-var-folders-xr-m9rgjh0d6bg04gmkc0k-1pdh0000gn-T-tmp-8z22rrWPdb-fixture/97e95ee5-3d28-4341-8b00-9e83af390f13/subagents/agent-afe444fbf39e74e4a.jsonl

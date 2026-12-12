@@ -5,9 +5,9 @@ from pathlib import Path
 
 CF_FINDINGS = "findings.json"
 BH_REPORT = "REPORT.md"
-BH_ID_LINE = re.compile(
-    r"^\s*[-*]*\s*([A-Z]\d+)\s*[-—:.)]+\s*(.+)$"
-)
+# Real BugHunter report grammar (pinned from the 2026-12-12 spike run):
+# "### <N>. <Title>" finding sections; file refs appear in section bodies.
+BH_SECTION = re.compile(r"^###\s+(\d+)\.\s+(.+)$")
 BH_FILE = re.compile(r"([\w./-]+\.(?:kt|kts|java|xml|yml|yaml|json|sql|sh))")
 
 
@@ -46,19 +46,33 @@ def _extract_bughunter(output_dir: Path) -> list[dict] | None:
     if not path.is_file():
         return None
     findings = []
+    current: dict | None = None
     for line in path.read_text(errors="replace").splitlines():
-        m = BH_ID_LINE.match(line)
-        if not m:
-            continue
-        findings.append(
-            {
-                "fingerprint": m.group(1),
+        m = BH_SECTION.match(line)
+        if m:
+            if current is not None:
+                findings.append(current)
+            current = {
+                "fingerprint": f"BH-{m.group(1)}",
                 "title": m.group(2).strip(),
-                "files": BH_FILE.findall(line),
+                "files": [],
                 "severity": "unspecified",
             }
-        )
-    return findings or None
+            continue
+        if current is not None:
+            current["files"].extend(BH_FILE.findall(line))
+    if current is not None:
+        findings.append(current)
+    # de-dup and keep order
+    seen = set()
+    unique = []
+    for f in findings:
+        f["files"] = sorted(set(f["files"]))
+        if f["fingerprint"] in seen:
+            continue
+        seen.add(f["fingerprint"])
+        unique.append(f)
+    return unique or None
 
 
 def extract_findings(output_dir: Path, skill: str) -> list[dict] | None:
