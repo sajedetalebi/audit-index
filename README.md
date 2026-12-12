@@ -112,6 +112,12 @@ Real smoke run, 2026-12-12, gateway repo at commit `8f570102`:
 - `audit-trace report --session-id 7c50a066-...` on the Dec 1 Cloudflare
   audit: 116 sessions, 1208 file reads of 310 unique files (74% repeats),
   input 20.0M / cache-read 669.8M / output 13.3M tokens.
+- Web repo (`~/Developer/tapsell/web`), 2026-12-12: 1714 files
+  (kotlin 1595, note: sources live under `src/main/java/`), ~1.4s
+  including uv startup, db 4.0MB. `overview`: 956 entrypoints (33 shown,
+  flagged truncated), 70 controller + 55 auth annotations, 1 dangerous
+  sink, 11 parse errors. `tree`, `search`, `source`, and `neighbors`
+  exercised end-to-end.
 
 ## Fixtures
 
