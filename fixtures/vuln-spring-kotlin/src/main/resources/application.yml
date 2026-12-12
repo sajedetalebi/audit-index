@@ -1,0 +1,5 @@
+spring:
+  application:
+    name: vuln-spring-kotlin
+server:
+  port: 8080
