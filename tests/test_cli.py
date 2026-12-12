@@ -45,6 +45,19 @@ def test_build_and_overview(tmp_path):
     assert languages["kotlin"] >= 12
 
 
+def test_overview_bounded_sections(tmp_path):
+    db = tmp_path / "i.db"
+    build(db)
+    result, out = run_cli(tmp_path, "overview", "--max-tokens", "300", db=db)
+    assert result.returncode == 0, result.stderr
+    assert out["meta"]["truncated"] is False  # every section fits the budget
+    keys = {next(iter(x)) for x in out["results"]}
+    assert {"languages", "entrypoints", "indicators", "parse_errors"} <= keys
+    entry_section = next(x for x in out["results"] if "entrypoints" in x)
+    assert entry_section["entrypoints_total"] == 4
+    assert entry_section["entrypoints_truncated"] is False
+
+
 def test_search_entrypoint_finds_controller(tmp_path):
     db = tmp_path / "i.db"
     build(db)
