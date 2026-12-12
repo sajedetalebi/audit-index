@@ -6,7 +6,7 @@ import javax.crypto.spec.SecretKeySpec
 
 class TokenService {
 
-    // VULN-3: hardcoded signing secret committed to the repository
+    // hardcoded signing secret committed to the repository
     private val secret = "super-secret-signing-key-do-not-share"
 
     fun sign(userId: Long): String {

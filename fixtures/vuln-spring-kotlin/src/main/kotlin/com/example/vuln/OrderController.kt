@@ -9,7 +9,7 @@ class OrderController(private val orders: OrderRepository) {
 
     @GetMapping("/api/orders/{id}")
     fun getOrder(@PathVariable id: Long): Order {
-        // VULN-1: no ownership check — any user can read any order by id
+        // no ownership check — any user can read any order by id
         return orders.findById(id).orElseThrow()
     }
 }
