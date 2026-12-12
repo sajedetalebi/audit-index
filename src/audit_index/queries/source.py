@@ -1,3 +1,5 @@
+import hashlib
+
 from pathlib import Path
 
 from audit_index.envelope import truncate_source
@@ -10,23 +12,25 @@ def query_source(
     """Original source lines around a symbol, never silently truncated.
 
     Returns (entries, cursor); entries include explicit {"omitted": [a, b]}
-    markers. Raises KeyError when the symbol does not exist.
+    markers and a {"stale": true} marker when the file on disk no longer
+    matches the snapshot hash. Raises KeyError when the symbol does not
+    exist.
     """
     row = db.conn.execute(
-        "SELECT f.path, s.start_line, s.end_line, snap.root FROM symbols s "
-        "JOIN files f ON f.id = s.file_id JOIN snapshots snap "
+        "SELECT f.path, s.start_line, s.end_line, snap.root, f.content_hash "
+        "FROM symbols s JOIN files f ON f.id = s.file_id JOIN snapshots snap "
         "ON snap.id = f.snapshot_id WHERE f.snapshot_id = ? AND s.fqn = ?",
         (snapshot_id, fqn),
     ).fetchone()
     if row is None:
         raise KeyError(fqn)
-    path, start, end, root = row
+    path, start, end, root, snapshot_hash = row
     resolved = resolve_within(Path(root), path)
     if resolved is None:
         raise ValueError(f"path escapes repository root: {path}")
-    lines = resolved.read_text(
-        encoding="utf-8", errors="replace"
-    ).splitlines()
+    data = resolved.read_bytes()
+    lines = data.decode(encoding="utf-8", errors="replace").splitlines()
+    current_hash = hashlib.sha256(data).hexdigest()
     lo = max(1, start - context_lines)
     hi = min(len(lines), end + context_lines)
     if continuation and "line_no" in continuation:
@@ -42,4 +46,11 @@ def query_source(
             ]
     if cursor:
         cursor = {"line_no": cursor["line_no"] + lo - 1}
+    if current_hash != snapshot_hash:
+        entries.append(
+            {
+                "stale": True,
+                "note": "file changed since snapshot; line numbers may not match",
+            }
+        )
     return entries, cursor
