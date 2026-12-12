@@ -198,9 +198,10 @@ def _cmd_neighbors(args) -> None:
 
 
 def _cmd_report(args) -> None:
-    db, snap, _root = _open_db(args)
+    db, snap, root = _open_db(args)
     try:
-        path = write_report(db, snap, Path(args.out), args.max_tokens)
+        out_dir = Path(args.out) if args.out else Path(root) / "reports"
+        path = write_report(db, snap, out_dir, args.max_tokens)
         _emit(
             "report",
             [{"report": str(path), "snapshot_id": snap}],
@@ -266,7 +267,12 @@ def main() -> None:
     common(neighbors_p)
 
     report_p = sub.add_parser("report")
-    report_p.add_argument("--out", type=Path, required=True)
+    report_p.add_argument(
+        "--out",
+        type=Path,
+        default=None,
+        help="output directory (default: <target-repo>/reports/)",
+    )
     common(report_p)
 
     affected_p = sub.add_parser("affected")
