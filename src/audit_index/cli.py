@@ -9,6 +9,7 @@ from audit_index.db import Database
 from audit_index.envelope import estimate_tokens, render_envelope, truncate_results
 from audit_index.inventory import resolve_within
 from audit_index.queries import affected, neighbors, overview, search, source, tree
+from audit_index.report import write_report
 
 
 def _default_db(root: Path | None) -> Path:
@@ -196,6 +197,20 @@ def _cmd_neighbors(args) -> None:
         db.close()
 
 
+def _cmd_report(args) -> None:
+    db, snap, _root = _open_db(args)
+    try:
+        path = write_report(db, snap, Path(args.out), args.max_tokens)
+        _emit(
+            "report",
+            [{"report": str(path), "snapshot_id": snap}],
+            snap,
+            args.max_tokens,
+        )
+    finally:
+        db.close()
+
+
 def _cmd_affected(args) -> None:
     db, snap, _root = _open_db(args)
     try:
@@ -250,6 +265,10 @@ def main() -> None:
     neighbors_p.add_argument("--depth", type=int, default=1)
     common(neighbors_p)
 
+    report_p = sub.add_parser("report")
+    report_p.add_argument("--out", type=Path, required=True)
+    common(report_p)
+
     affected_p = sub.add_parser("affected")
     affected_p.add_argument("--base", required=True)
     affected_p.add_argument("--head", required=True)
@@ -263,6 +282,7 @@ def main() -> None:
         "search": _cmd_search,
         "source": _cmd_source,
         "neighbors": _cmd_neighbors,
+        "report": _cmd_report,
         "affected": _cmd_affected,
     }
     dispatch[args.command](args)

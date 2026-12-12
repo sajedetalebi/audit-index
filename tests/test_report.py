@@ -1,0 +1,52 @@
+import json
+import subprocess
+import sys
+
+from pathlib import Path
+
+FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "vuln-spring-kotlin"
+PROJECT = FIXTURE.parents[1]
+
+
+def run_cli(tmp_path, *args, db):
+    full = [sys.executable, "-m", "audit_index.cli", *args, "--db", str(db)]
+    result = subprocess.run(
+        full, capture_output=True, text=True, cwd=PROJECT
+    )
+    try:
+        out = json.loads(result.stdout)
+    except json.JSONDecodeError:
+        out = None
+    return result, out
+
+
+def build(db):
+    result, _ = run_cli(None, "build", "--root", str(FIXTURE), db=db)
+    assert result.returncode == 0, result.stderr
+
+
+def test_report_writes_markdown(tmp_path):
+    db = tmp_path / "i.db"
+    build(db)
+    out_dir = tmp_path / "report"
+    result, out = run_cli(tmp_path, "report", "--out", str(out_dir), db=db)
+    assert result.returncode == 0, result.stderr
+    report = out_dir / "REPORT.md"
+    assert report.is_file()
+    text = report.read_text()
+    assert "# audit-index report" in text
+    assert "## Languages" in text
+    assert "## Entry points" in text
+    assert "OrderController" in text
+    assert "## Parse errors" in text
+    assert "## Dangerous sinks" in text
+    # honesty note is part of every report
+    assert "syntactic" in text.lower()
+    assert out["results"][0]["report"].endswith("REPORT.md")
+
+
+def test_report_without_snapshot_fails(tmp_path):
+    db = tmp_path / "empty.db"
+    result, out = run_cli(tmp_path, "report", "--out", str(tmp_path), db=db)
+    assert result.returncode != 0
+    assert "error" in out
