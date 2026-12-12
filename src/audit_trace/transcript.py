@@ -25,6 +25,7 @@ class MessageRecord:
     timestamp: str | None
     usage: dict
     tool_uses: list[ToolUse] = field(default_factory=list)
+    text: str = ""
 
 
 @dataclass
@@ -56,15 +57,20 @@ def _extract_usage(message: dict) -> dict:
 def _extract_content(message: dict):
     content = message.get("content")
     if isinstance(content, str):
-        return content, []
+        return content, [], content
     if not isinstance(content, list):
-        return None, []
+        return None, [], ""
     tool_uses = [
         ToolUse(name=b.get("name"), input=b.get("input") or {})
         for b in content
         if isinstance(b, dict) and b.get("type") == "tool_use" and b.get("name")
     ]
-    return content, tool_uses
+    text = "".join(
+        b.get("text", "")
+        for b in content
+        if isinstance(b, dict) and b.get("type") == "text"
+    )
+    return content, tool_uses, text
 
 
 def load_session(path: Path) -> SessionRecord:
@@ -87,7 +93,7 @@ def load_session(path: Path) -> SessionRecord:
             if obj.get("isSidechain"):
                 session.is_sidechain = True
             message = obj.get("message") or {}
-            content, tool_uses = _extract_content(message)
+            content, tool_uses, text = _extract_content(message)
             session.messages.append(
                 MessageRecord(
                     type=mtype,
@@ -96,6 +102,7 @@ def load_session(path: Path) -> SessionRecord:
                     timestamp=obj.get("timestamp"),
                     usage=_extract_usage(message) if mtype == "assistant" else {},
                     tool_uses=tool_uses,
+                    text=text,
                 )
             )
     return session

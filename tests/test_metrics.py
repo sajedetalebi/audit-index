@@ -144,3 +144,16 @@ def test_compare_marks_small_samples():
     ]
     c = compare_runs(runs)
     assert any("sample" in n.lower() for n in c["notes"])
+
+
+def test_cache_read_per_minute_reported(tmp_path):
+    t = tmp_path / "s.jsonl"
+    _transcript(t)
+    m = benchmark_metrics(
+        _outcome(tmp_path),
+        None,
+        run_id="r1",
+        variant="A",
+    )
+    # duration 10s, cache_read 50 -> 300 per minute
+    assert m["cache_read_per_minute"] == 300

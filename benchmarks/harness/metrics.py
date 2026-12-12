@@ -81,6 +81,7 @@ def benchmark_metrics(
                     read_files[tu.input["file_path"]] += 1
 
     total = sum(totals.values())
+    minutes = outcome.duration_sec / 60 if outcome.duration_sec else None
     m.update(
         {
             "sessions": len(sessions),
@@ -90,6 +91,11 @@ def benchmark_metrics(
             "output_tokens": totals["output_tokens"],
             "thinking_tokens": thinking,
             "total_tokens": total,
+            "cache_read_per_minute": (
+                round(totals["cache_read_input_tokens"] / minutes, 1)
+                if minutes
+                else UNAVAILABLE
+            ),
             "indexing_time_sec": (
                 round(indexing_time_sec, 1)
                 if indexing_time_sec is not None
