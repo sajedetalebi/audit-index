@@ -69,3 +69,15 @@ def test_parse_empty_and_binary():
         for lang in ("kotlin", "java"):
             result = parse_file(source, lang)
             assert result.symbols == []
+
+
+def test_sink_pattern_no_threadpool_false_positive():
+    result = parse_file(
+        b"package x\n\nfun run(e: java.util.concurrent.ExecutorService) {\n"
+        b"    executorService.execute(runnable)\n"
+        b"    e.execute(runnable)\n"
+        b"}\n",
+        "kotlin",
+    )
+    sinks = [i for i in result.indicators if i.kind == "dangerous_sink"]
+    assert not any(s.detail == "Statement.execute" for s in sinks)

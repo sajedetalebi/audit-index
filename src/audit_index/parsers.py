@@ -26,14 +26,17 @@ MAPPING_ANNOTATIONS = (
 AUTH_ANNOTATIONS = ("PreAuthorize", "Secured", "RolesAllowed", "PermitAll", "DenyAll")
 
 # (indicator detail label, line regex) — syntactic text matches only;
-# never presented as resolved call targets.
+# never presented as resolved call targets. The Statement patterns are
+# receiver-name based so unrelated .execute( calls (thread pools) do not
+# produce misleading security signal.
 SINK_PATTERNS = [
     ("Runtime.getRuntime", r"Runtime\.getRuntime"),
     ("ProcessBuilder", r"ProcessBuilder"),
     ("java.net.URL", r"java\.net\.URL"),
     ("java.net.http.HttpClient", r"java\.net\.http\.HttpClient"),
     ("DriverManager.getConnection", r"DriverManager\.getConnection"),
-    ("Statement.execute", r"\.execute\("),
+    ("Statement.execute", r"\b(?:stmt|statement|ps|pstmt|preparedstatement)\w*\.execute\("),
+    ("Statement.declared", r"\b(?:Statement|PreparedStatement)\b\s+\w+\s*="),
 ]
 
 
