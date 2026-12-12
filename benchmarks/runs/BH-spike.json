@@ -1,0 +1,66 @@
+{
+  "run_id": "BH-spike",
+  "variant": "BH",
+  "skill": "bughunter",
+  "profile": "",
+  "budget": 20,
+  "retro": true,
+  "metrics": {
+    "run_id": "BH-spike",
+    "variant": "BH",
+    "failed": false,
+    "wall_clock_sec": 903,
+    "exit_code": 0,
+    "sessions": 20,
+    "input_tokens": 3156825,
+    "cache_read_input_tokens": 14875008,
+    "cache_creation_input_tokens": 0,
+    "output_tokens": 1594372,
+    "thinking_tokens": 702570,
+    "total_tokens": 19626205,
+    "billed_cost": "unavailable",
+    "indexing_time_sec": "unavailable",
+    "agent_count": 19,
+    "tool_calls": 424,
+    "unique_files_read": 16,
+    "repeated_read_events": 292,
+    "index_query_count": 0,
+    "budget_stops": "unavailable",
+    "tp": [
+      "VULN-2",
+      "VULN-4",
+      "VULN-1",
+      "VULN-5"
+    ],
+    "fp": [
+      "BH-1",
+      "BH-4"
+    ],
+    "fn": [],
+    "disputed": [
+      "finding:BH-7"
+    ],
+    "severity_tp": {
+      "unspecified": 4
+    },
+    "coverage_gaps": "unavailable",
+    "cache_read_per_minute": 988372.6
+  },
+  "adjudication": {
+    "tp": [
+      "VULN-2",
+      "VULN-4",
+      "VULN-1",
+      "VULN-5"
+    ],
+    "fp": [
+      "BH-1",
+      "BH-4"
+    ],
+    "fn": [],
+    "disputed": [
+      "finding:BH-7"
+    ]
+  },
+  "findings_extracted": 7
+}

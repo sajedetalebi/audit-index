@@ -18,6 +18,7 @@ class RunOutcome:
     output_dir: Path
     transcript_paths: list[Path] = field(default_factory=list)
     stdout_tail: str = ""
+    indexing_time_sec: float | None = None
 
 
 def stage_fixture(fixture_dir: Path, scratch_dir: Path) -> Path:
@@ -72,13 +73,16 @@ def run_one(
     prefix = session_prefix or _project_slug(staged)
 
     db_path = None
+    indexing_time: float | None = None
     if spec.db_path is not None or "adapter" in spec.extra_parts:
         db_path = spec.db_path or (scratch_dir / "index.db")
+        t0 = time.monotonic()
         subprocess.run(
             ["audit-index", "build", "--root", str(staged), "--db", str(db_path)],
             check=True,
             capture_output=True,
         )
+        indexing_time = time.monotonic() - t0
 
     prompt = assemble_prompt(spec, staged, output_dir, db_path=db_path)
     before = snapshot_sessions(projects)
@@ -117,4 +121,5 @@ def run_one(
         output_dir=output_dir,
         transcript_paths=transcripts,
         stdout_tail=stdout_tail,
+        indexing_time_sec=indexing_time,
     )

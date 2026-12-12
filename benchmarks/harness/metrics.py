@@ -142,7 +142,12 @@ def _coverage_gaps(outcome: RunOutcome):
         data = json.loads(ledger.read_text())
     except json.JSONDecodeError:
         return UNAVAILABLE
-    units = data.get("units", data if isinstance(data, list) else [])
+    if isinstance(data, list):
+        units = data
+    elif isinstance(data, dict):
+        units = data.get("units", [])
+    else:
+        units = []
     return sum(
         1
         for u in units

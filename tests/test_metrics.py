@@ -157,3 +157,33 @@ def test_cache_read_per_minute_reported(tmp_path):
     )
     # duration 10s, cache_read 50 -> 300 per minute
     assert m["cache_read_per_minute"] == 300
+
+
+def test_coverage_gaps_list_ledger(tmp_path):
+    t = tmp_path / "s.jsonl"
+    _transcript(t)
+    outcome = _outcome(tmp_path)
+    outcome.output_dir.mkdir(parents=True, exist_ok=True)
+    (outcome.output_dir / "coverage-ledger.json").write_text(
+        json.dumps(
+            [
+                {"status": "covered"},
+                {"status": "deferred", "reason": "budget_cannot_reserve"},
+                {"status": "uncovered"},
+            ]
+        )
+    )
+    m = benchmark_metrics(outcome, None, run_id="r1", variant="A")
+    assert m["coverage_gaps"] == 2
+
+
+def test_budget_stops_incomplete_run(tmp_path):
+    t = tmp_path / "s.jsonl"
+    _transcript(t)
+    outcome = _outcome(tmp_path)
+    outcome.output_dir.mkdir(parents=True, exist_ok=True)
+    (outcome.output_dir / "run-metadata.json").write_text(
+        json.dumps({"run_status": "incomplete", "budget": 8})
+    )
+    m = benchmark_metrics(outcome, None, run_id="r1", variant="A")
+    assert m["budget_stops"] == 1

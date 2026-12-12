@@ -129,3 +129,39 @@ def test_severity_tp_counted():
     ]
     a = match_findings(findings, LABELS)
     assert a.severity_tp == {"critical": 2}
+
+
+def test_bare_filename_stem_matches():
+    # BugHunter-style findings cite bare filenames and endpoint titles
+    findings = [
+        _finding(
+            "BH-5",
+            "GET /api/orders/{id} exposes any user's orders without "
+            "ownership or auth check",
+            ["OrderController.kt"],
+        ),
+        _finding(
+            "BH-6",
+            "SQL injection via string-concatenated query",
+            ["ReportService.kt"],
+        ),
+    ]
+    labels = [
+        {
+            "id": "VULN-1",
+            "class_name": "OrderController",
+            "file": "src/main/kotlin/com/example/vuln/OrderController.kt",
+            "line": 8,
+            "title": "IDOR: order endpoint missing ownership check",
+        },
+        {
+            "id": "VULN-5",
+            "class_name": "ReportService",
+            "file": "src/main/kotlin/com/example/vuln/ReportService.kt",
+            "line": 5,
+            "title": "SQL injection: query built by string concatenation",
+        },
+    ]
+    a = match_findings(findings, labels)
+    assert sorted(a.tp) == ["VULN-1", "VULN-5"]
+    assert a.fp == []

@@ -1,0 +1,60 @@
+{
+  "run_id": "B-spike",
+  "variant": "B",
+  "skill": "cloudflare",
+  "profile": "quick",
+  "budget": 8,
+  "retro": true,
+  "metrics": {
+    "run_id": "B-spike",
+    "variant": "B",
+    "failed": false,
+    "wall_clock_sec": 1727,
+    "exit_code": 0,
+    "sessions": 11,
+    "input_tokens": 1124277,
+    "cache_read_input_tokens": 21784832,
+    "cache_creation_input_tokens": 0,
+    "output_tokens": 884600,
+    "thinking_tokens": 433346,
+    "total_tokens": 23793709,
+    "billed_cost": "unavailable",
+    "indexing_time_sec": "unavailable",
+    "agent_count": 10,
+    "tool_calls": 219,
+    "unique_files_read": 24,
+    "repeated_read_events": 89,
+    "index_query_count": 0,
+    "budget_stops": 1,
+    "tp": [
+      "VULN-1"
+    ],
+    "fp": [],
+    "fn": [
+      "VULN-2",
+      "VULN-3",
+      "VULN-4",
+      "VULN-5"
+    ],
+    "disputed": [],
+    "severity_tp": {
+      "{'likelihood': {'score': 'high', 'reason': 'If deployed as written, the endpoint is reachable with no authentication step, numeric ids are trivially enumerable, and no exploitation precondition beyond network access exists.'}, 'impact': {'score': 'medium', 'reason': 'Full cross-user disclosure of order records (item, totalCents, and purchaser userId linkage) plus an existence oracle; no credential material or direct account-takeover vector is exposed by this endpoint.'}, 'overall_severity': 'medium'}": 1
+    },
+    "coverage_gaps": 0,
+    "cache_read_per_minute": 756855.8
+  },
+  "adjudication": {
+    "tp": [
+      "VULN-1"
+    ],
+    "fp": [],
+    "fn": [
+      "VULN-2",
+      "VULN-3",
+      "VULN-4",
+      "VULN-5"
+    ],
+    "disputed": []
+  },
+  "findings_extracted": 1
+}

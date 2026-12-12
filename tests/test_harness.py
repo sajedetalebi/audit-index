@@ -137,6 +137,30 @@ def test_run_one_ignores_foreign_sessions(tmp_path):
     assert "other.jsonl" not in names
 
 
+def test_run_one_D_builds_index(tmp_path):
+    projects = tmp_path / "projects"
+    projects.mkdir()
+    scratch = tmp_path / "scratch"
+    os.environ["FAKE_PROJECTS"] = str(projects)
+    os.environ["FAKE_OUT"] = str(scratch / "output")
+    try:
+        outcome = run_one(
+            VARIANT_SPECS["D"],
+            FIXTURE,
+            scratch,
+            str(FAKE),
+            timeout_sec=30,
+            projects_dir=projects,
+            session_prefix="fake-",
+        )
+    finally:
+        del os.environ["FAKE_PROJECTS"]
+        del os.environ["FAKE_OUT"]
+    assert outcome.indexing_time_sec is not None
+    assert outcome.indexing_time_sec > 0
+    assert (scratch / "index.db").exists()
+
+
 def test_failed_run_recorded_as_failed(tmp_path):
     projects = tmp_path / "projects"
     projects.mkdir()

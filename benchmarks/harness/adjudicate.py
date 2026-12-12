@@ -2,6 +2,8 @@ from collections import Counter
 
 from dataclasses import dataclass, field
 
+from pathlib import Path
+
 
 @dataclass
 class Adjudication:
@@ -17,18 +19,30 @@ def _first_token(title: str) -> str:
     return word.rstrip(":").lower()
 
 
+def _file_hit(finding: dict, label: dict) -> bool:
+    files = finding.get("files") or []
+    return any(
+        label["file"] in str(p)
+        or str(p).endswith(label["file"])
+        or Path(str(p)).stem == label["class_name"]
+        for p in files
+    )
+
+
 def _matches(finding: dict, label: dict) -> bool:
     title = finding.get("title", "")
     named = label["class_name"] in title
     keyword = _first_token(label["title"]) in title.lower()
-    if not (named or keyword):
-        return False
     files = finding.get("files") or []
-    if not files:
-        return True  # no location evidence: match on text, ambiguity handled below
-    return any(
-        label["file"] in str(p) or str(p).endswith(label["file"]) for p in files
+    stem_match = any(
+        Path(str(p)).stem == label["class_name"] for p in files
     )
+    if not files:
+        # no location evidence: match on text only, ambiguity handled below
+        return named or keyword
+    if named or keyword:
+        return _file_hit(finding, label)
+    return stem_match
 
 
 def match_findings(findings: list[dict], labels: list[dict]) -> Adjudication:
