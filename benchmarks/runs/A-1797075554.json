@@ -1,0 +1,50 @@
+{
+  "run_id": "A-1797075554",
+  "variant": "A",
+  "skill": "cloudflare",
+  "profile": "standard",
+  "budget": 10,
+  "permission_mode": "bypassPermissions",
+  "wall_clock_sec": 2080.0,
+  "metrics": {
+    "run_id": "A-1797075554",
+    "variant": "A",
+    "failed": true,
+    "wall_clock_sec": 2079.9,
+    "exit_code": 1,
+    "sessions": 0,
+    "input_tokens": "unavailable",
+    "cache_read_input_tokens": "unavailable",
+    "cache_creation_input_tokens": "unavailable",
+    "output_tokens": "unavailable",
+    "thinking_tokens": "unavailable",
+    "total_tokens": "unavailable",
+    "billed_cost": "unavailable",
+    "indexing_time_sec": "unavailable",
+    "agent_count": 0,
+    "tool_calls": 0,
+    "unique_files_read": 0,
+    "repeated_read_events": 0,
+    "index_query_count": 0,
+    "budget_stops": "unavailable",
+    "tp": null,
+    "fp": null,
+    "fn": null,
+    "disputed": null,
+    "severity_tp": null,
+    "coverage_gaps": "unavailable"
+  },
+  "adjudication": {
+    "tp": [],
+    "fp": [],
+    "fn": [
+      "VULN-1",
+      "VULN-2",
+      "VULN-3",
+      "VULN-4",
+      "VULN-5"
+    ],
+    "disputed": []
+  },
+  "findings_extracted": 0
+}

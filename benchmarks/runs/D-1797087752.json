@@ -1,0 +1,69 @@
+{
+  "run_id": "D-1797087752",
+  "variant": "D",
+  "skill": "cloudflare",
+  "profile": "standard",
+  "budget": 10,
+  "permission_mode": "bypassPermissions",
+  "wall_clock_sec": 3348.2,
+  "metrics": {
+    "run_id": "D-1797087752",
+    "variant": "D",
+    "failed": false,
+    "wall_clock_sec": 3347.8,
+    "exit_code": 0,
+    "sessions": 13,
+    "input_tokens": 1794650,
+    "cache_read_input_tokens": 31864448,
+    "cache_creation_input_tokens": 0,
+    "output_tokens": 1228705,
+    "thinking_tokens": 601269,
+    "total_tokens": 34887803,
+    "billed_cost": "unavailable",
+    "indexing_time_sec": 0.2,
+    "agent_count": 12,
+    "tool_calls": 280,
+    "unique_files_read": 32,
+    "repeated_read_events": 102,
+    "index_query_count": 0,
+    "budget_stops": 0,
+    "tp": [
+      "VULN-4",
+      "VULN-1",
+      "VULN-2"
+    ],
+    "fp": [
+      "user-read-idor-no-owner-binding",
+      "user-read-passwordhash-disclosure"
+    ],
+    "fn": [
+      "VULN-3",
+      "VULN-5"
+    ],
+    "disputed": [],
+    "severity_tp": {
+      "{'likelihood': {'score': 'high', 'reason': 'Deterministic: the parameter is fetched unconditionally with no validation and the endpoint requires no credentials.'}, 'impact': {'score': 'high', 'reason': 'The server is a usable proxy into its network position: internal HTTP endpoints and metadata services reachable from the host become readable by anonymous callers with full response reflection, enabling internal reconnaissance and disclosure of internal service data.'}, 'overall_severity': 'high'}": 1,
+      "{'likelihood': {'score': 'high', 'reason': 'Deterministic: the endpoint performs no authentication or ownership check, and order ids are sequential numeric values, so full-table read requires only iterating ids.'}, 'impact': {'score': 'high', 'reason': 'Confidentiality of all order records (purchase items, amounts, and owner ids) is exposed to any anonymous caller \u2014 a cross-principal disclosure of the entire order table.'}, 'overall_severity': 'high'}": 1,
+      "{'likelihood': {'score': 'high', 'reason': 'Deterministic: the endpoint is unauthenticated and applies the body verbatim; no precondition beyond reaching the endpoint.'}, 'impact': {'score': 'high', 'reason': 'Integrity loss across the entire user table: any anonymous caller can overwrite any account (name, email, role, passwordHash) or insert arbitrary rows, corrupting credential verifier material and stored authorization state. In the current source nothing reads role or verifies passwordHash, so the demonstrated impact is stored-credential corruption and full account-data integrity loss rather than live privilege gain.'}, 'overall_severity': 'high'}": 1
+    },
+    "coverage_gaps": 1,
+    "cache_read_per_minute": 571077.3
+  },
+  "adjudication": {
+    "tp": [
+      "VULN-4",
+      "VULN-1",
+      "VULN-2"
+    ],
+    "fp": [
+      "user-read-idor-no-owner-binding",
+      "user-read-passwordhash-disclosure"
+    ],
+    "fn": [
+      "VULN-3",
+      "VULN-5"
+    ],
+    "disputed": []
+  },
+  "findings_extracted": 5
+}
