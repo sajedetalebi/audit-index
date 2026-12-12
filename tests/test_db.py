@@ -126,3 +126,24 @@ def test_latest_snapshot_id(tmp_path):
     root = _make_repo(tmp_path)
     snap = db.rebuild(root)
     assert db.latest_snapshot_id() == snap
+
+
+def test_edges_for_unparsed_files(tmp_path):
+    db = Database(tmp_path / "t.db")
+    root = tmp_path / "repo"
+    (root / "sub").mkdir(parents=True)
+    (root / "sub" / "config.yml").write_text("server:\n  port: 8080\n")
+    snap = db.rebuild(root)
+    contains = db.conn.execute(
+        "SELECT COUNT(*) FROM edges WHERE snapshot_id = ? "
+        "AND kind = 'contains' AND from_ref = 'file:sub' "
+        "AND to_ref = 'file:sub/config.yml'",
+        (snap,),
+    ).fetchone()[0]
+    assert contains == 1
+    declares = db.conn.execute(
+        "SELECT COUNT(*) FROM edges WHERE snapshot_id = ? "
+        "AND kind = 'declares' AND from_ref = 'file:sub/config.yml'",
+        (snap,),
+    ).fetchone()[0]
+    assert declares == 0

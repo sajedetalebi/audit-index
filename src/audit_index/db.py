@@ -163,8 +163,6 @@ class Database:
         parse: ParseResult | None,
         edges: list[EdgeRecord],
     ) -> None:
-        if parse is None:
-            return
         file_ref = f"file:{path}"
         if path:
             parent = path.rsplit("/", 1)[0] if "/" in path else ""
@@ -172,6 +170,8 @@ class Database:
                 edges.append(
                     EdgeRecord(from_ref=f"file:{parent}", to_ref=file_ref, kind="contains")
                 )
+        if parse is None:
+            return
         for s in parse.symbols:
             self.conn.execute(
                 "INSERT INTO symbols(file_id, kind, name, fqn, parent_fqn, "
