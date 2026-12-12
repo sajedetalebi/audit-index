@@ -20,6 +20,18 @@ uv sync
 
 Requires Python >= 3.12 (uv manages the interpreter).
 
+## For benchmark agents
+
+Headless benchmark agents need the CLI outside the repo:
+
+```bash
+uv tool install .        # installs audit-index + audit-trace into ~/.local/bin
+source adapter/env.sh    # or add ~/.local/bin to PATH yourself
+```
+
+The adapter block (see `adapter/adapter-block.md`) is what a coordinating
+parent prepends as part 0 of every participating agent's prompt.
+
 ## Commands
 
 ```bash
