@@ -1,0 +1,20 @@
+[project]
+name = "audit-index"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "tree-sitter>=0.24",
+    "tree-sitter-java>=0.23",
+    "tree-sitter-kotlin>=0.3",
+]
+
+[project.scripts]
+audit-index = "audit_index.cli:main"
+audit-trace = "audit_trace.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
