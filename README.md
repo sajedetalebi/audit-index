@@ -59,10 +59,11 @@ Every command prints one JSON object to stdout:
 
 - `meta.est_tokens` is a conservative `ceil(chars/4)` estimate.
 - When `meta.truncated` is true, `meta.continuation` resumes the query:
-  `source` takes it via `--continuation`; list results re-query with the
-  cursor applied to the result offset.
+  every query command accepts `--continuation` (source cursors carry
+  `line_no`, list-command cursors carry an absolute `offset`).
 - `source` never silently cuts lines: omitted ranges appear as
-  `{"omitted": [start, end]}` entries.
+  `{"omitted": [start, end]}` entries, and a `{"stale": true}` marker
+  appears when the file on disk no longer matches the snapshot hash.
 - Errors exit nonzero with `{"error": "..."}`.
 
 ## Security notes
