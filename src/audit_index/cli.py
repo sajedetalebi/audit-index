@@ -25,9 +25,25 @@ def _fail(message: str) -> None:
 
 
 def _emit(
-    query: str, results: list[dict], snap: str, max_tokens: int
+    query: str,
+    results: list[dict],
+    snap: str,
+    max_tokens: int,
+    continuation: dict | None = None,
+    force_truncated: bool = False,
 ) -> None:
+    base_offset = 0
+    if continuation and isinstance(continuation, dict) and "offset" in continuation:
+        base_offset = int(continuation["offset"])
+        results = results[base_offset:]
     kept, cursor = truncate_results(results, max_tokens)
+    if cursor is not None:
+        # cursors are absolute: they accumulate across continuation calls
+        cursor = {"offset": base_offset + cursor["offset"]}
+    oversized = any(
+        estimate_tokens(json.dumps(i, sort_keys=True)) > max_tokens for i in kept
+    )
+    truncated = cursor is not None or oversized or force_truncated
     est = sum(estimate_tokens(json.dumps(i, sort_keys=True)) for i in kept)
     print(
         json.dumps(
@@ -36,12 +52,24 @@ def _emit(
                 kept,
                 snapshot_id=snap,
                 max_tokens=max_tokens,
-                truncated=cursor is not None,
+                truncated=truncated,
                 continuation=cursor,
                 est_tokens=est,
             )
         )
     )
+
+
+def _parse_continuation(args) -> dict | None:
+    if not getattr(args, "continuation", None):
+        return None
+    try:
+        parsed = json.loads(args.continuation)
+    except json.JSONDecodeError:
+        _fail("--continuation must be JSON")
+    if not isinstance(parsed, dict) or "offset" not in parsed:
+        _fail('--continuation must be an object with an "offset" key')
+    return parsed
 
 
 def _open_db(args) -> tuple[Database, str, str]:
@@ -59,6 +87,8 @@ def _open_db(args) -> tuple[Database, str, str]:
 
 
 def _cmd_build(args) -> None:
+    if not args.root.is_dir():
+        _fail(f"root is not a directory: {args.root}")
     db = Database(args.db or _default_db(args.root))
     try:
         snap = db.rebuild(args.root)
@@ -78,7 +108,7 @@ def _cmd_build(args) -> None:
 def _cmd_overview(args) -> None:
     db, snap, _root = _open_db(args)
     try:
-        _emit("overview", overview.query_overview(db, snap, args.max_tokens), snap, args.max_tokens)
+        _emit("overview", overview.query_overview(db, snap, args.max_tokens), snap, args.max_tokens, _parse_continuation(args))
     finally:
         db.close()
 
@@ -88,7 +118,17 @@ def _cmd_tree(args) -> None:
     try:
         if resolve_within(Path(root), args.path) is None:
             _fail(f"path escapes repository root: {args.path}")
-        _emit("tree", tree.query_tree(db, snap, args.path, args.depth, args.max_tokens), snap, args.max_tokens)
+        results, truncated = tree.query_tree(
+            db, snap, args.path, args.depth, args.max_tokens
+        )
+        _emit(
+            "tree",
+            results,
+            snap,
+            args.max_tokens,
+            _parse_continuation(args),
+            force_truncated=truncated,
+        )
     finally:
         db.close()
 
@@ -100,7 +140,7 @@ def _cmd_search(args) -> None:
             results = search.query_search(db, snap, args.kind, args.query, args.max_tokens)
         except ValueError as exc:
             _fail(str(exc))
-        _emit("search", results, snap, args.max_tokens)
+        _emit("search", results, snap, args.max_tokens, _parse_continuation(args))
     finally:
         db.close()
 
@@ -150,6 +190,7 @@ def _cmd_neighbors(args) -> None:
             ),
             snap,
             args.max_tokens,
+            _parse_continuation(args),
         )
     finally:
         db.close()
@@ -163,7 +204,7 @@ def _cmd_affected(args) -> None:
         )
         if results is None:
             _fail(f"git diff failed for {args.base}..{args.head}")
-        _emit("affected", results, snap, args.max_tokens)
+        _emit("affected", results, snap, args.max_tokens, _parse_continuation(args))
     finally:
         db.close()
 
@@ -175,6 +216,7 @@ def main() -> None:
     def common(p):
         p.add_argument("--db", type=Path, default=None)
         p.add_argument("--max-tokens", type=int, default=2000)
+        p.add_argument("--continuation", default=None)
 
     build = sub.add_parser("build")
     build.add_argument("--root", type=Path, required=True)
@@ -197,7 +239,8 @@ def main() -> None:
     source_p.add_argument("--symbol", required=True)
     source_p.add_argument("--context", type=int, default=5)
     source_p.add_argument("--continuation", default=None)
-    common(source_p)
+    source_p.add_argument("--db", type=Path, default=None)
+    source_p.add_argument("--max-tokens", type=int, default=2000)
 
     neighbors_p = sub.add_parser("neighbors")
     neighbors_p.add_argument("--symbol", required=True)

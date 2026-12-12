@@ -183,3 +183,96 @@ def test_traversal_rejected(tmp_path):
     result2, out2 = run_cli(tmp_path, "tree", "--path", "../outside", db=db)
     assert result2.returncode != 0
     assert "error" in out2
+
+
+def test_list_command_cursor_round_trip(tmp_path):
+    db = tmp_path / "i.db"
+    build(db)
+    result, out = run_cli(
+        tmp_path, "search", "--kind", "entrypoint", "--max-tokens", "80", db=db
+    )
+    assert result.returncode == 0
+    assert out["meta"]["truncated"] is True
+    cursor = out["meta"]["continuation"]
+    assert cursor is not None
+    pages = [e["fqn"] for e in out["results"]]
+    for _ in range(20):  # safety bound; the fixture has 4 entrypoints
+        if cursor is None:
+            break
+        result, out = run_cli(
+            tmp_path,
+            "search",
+            "--kind",
+            "entrypoint",
+            "--max-tokens",
+            "80",
+            "--continuation",
+            json.dumps(cursor),
+            db=db,
+        )
+        assert result.returncode == 0
+        pages.extend(e["fqn"] for e in out["results"])
+        cursor = out["meta"]["continuation"]
+    full_result, full = run_cli(
+        tmp_path,
+        "search",
+        "--kind",
+        "entrypoint",
+        "--max-tokens",
+        "100000",
+        db=db,
+    )
+    all_fqns = [e["fqn"] for e in full["results"]]
+    assert pages == all_fqns
+    assert len(set(pages)) == len(pages)
+
+
+def test_tree_depth_bounded_honest(tmp_path):
+    db = tmp_path / "i.db"
+    build(db)
+    result, out = run_cli(
+        tmp_path, "tree", "--path", "src", "--depth", "6", "--max-tokens", "500", db=db
+    )
+    assert result.returncode == 0
+    assert out["meta"]["truncated"] is True
+    result2, out2 = run_cli(
+        tmp_path, "tree", "--depth", "1", "--max-tokens", "100000", db=db
+    )
+    assert result2.returncode == 0
+    assert out2["meta"]["truncated"] is False
+
+
+def test_build_missing_root_fails(tmp_path):
+    db = tmp_path / "i.db"
+    result, out = run_cli(
+        tmp_path, "build", "--root", str(tmp_path / "nope"), db=db
+    )
+    assert result.returncode != 0
+    assert "error" in out
+
+
+def test_source_flags_stale_content(tmp_path):
+    scratch = tmp_path / "scratch"
+    shutil.copytree(FIXTURE, scratch)
+    db = tmp_path / "i.db"
+    build(db, root=scratch)
+    result, out = run_cli(
+        tmp_path,
+        "source",
+        "--symbol",
+        "com.example.vuln.OrderController",
+        db=db,
+    )
+    assert result.returncode == 0
+    assert not any("stale" in e for e in out["results"])
+    target = scratch / "src/main/kotlin/com/example/vuln/OrderController.kt"
+    target.write_text(target.read_text() + "\n// changed after snapshot\n")
+    result2, out2 = run_cli(
+        tmp_path,
+        "source",
+        "--symbol",
+        "com.example.vuln.OrderController",
+        db=db,
+    )
+    assert result2.returncode == 0
+    assert any(e.get("stale") is True for e in out2["results"])

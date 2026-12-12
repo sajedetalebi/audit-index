@@ -89,8 +89,11 @@ def scan_tree(root: Path) -> list[FileRecord]:
 
     Ignored and excluded files stay in the inventory with their status —
     never silently omitted. Excluded dirs are recorded as one entry and
-    not descended.
+    not descended. Raises ValueError for a missing or non-directory root
+    (a silent empty inventory would hide the whole repository).
     """
+    if not root.is_dir():
+        raise ValueError(f"root is not a directory: {root}")
     root = root.resolve()
     is_git = (root / ".git").exists()
     tracked, untracked, ignored = (

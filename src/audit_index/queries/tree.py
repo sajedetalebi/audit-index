@@ -1,3 +1,8 @@
+import json
+
+from audit_index.envelope import estimate_tokens, truncate_results
+
+
 def _escaped_like(prefix: str) -> str:
     return (
         prefix.replace("\\", "\\\\")
@@ -6,7 +11,16 @@ def _escaped_like(prefix: str) -> str:
     )
 
 
-def query_tree(db, snapshot_id, rel_path, depth, max_tokens) -> list[dict]:
+def query_tree(
+    db, snapshot_id, rel_path, depth, max_tokens
+) -> tuple[list[dict], bool]:
+    """One tree level, bounded to max_tokens at every level of recursion.
+
+    Returns (entries, truncated); truncated is true when any level dropped
+    entries, a kept entry alone exceeds the budget, or any nested level
+    truncated. Nested children are materialized only for entries that
+    survived this level's budget.
+    """
     results: list[dict] = []
     for path, status, lang in db.conn.execute(
         "SELECT path, status, lang FROM files WHERE snapshot_id = ? "
@@ -36,15 +50,25 @@ def query_tree(db, snapshot_id, rel_path, depth, max_tokens) -> list[dict]:
             "SELECT COUNT(*) FROM files WHERE snapshot_id = ? AND parent_path = ?",
             (snapshot_id, dir_path),
         ).fetchone()[0]
-        entry = {
-            "path": dir_path,
-            "kind": "dir",
-            "child_count": direct,
-            "omitted_count": dirs[d] - direct,
-        }
-        if depth > 1:
-            entry["children"] = query_tree(
-                db, snapshot_id, dir_path, depth - 1, max_tokens
-            )
-        results.append(entry)
-    return results
+        results.append(
+            {
+                "path": dir_path,
+                "kind": "dir",
+                "child_count": direct,
+                "omitted_count": dirs[d] - direct,
+            }
+        )
+
+    kept, cursor = truncate_results(results, max_tokens)
+    truncated = cursor is not None or any(
+        estimate_tokens(json.dumps(e, sort_keys=True)) > max_tokens for e in kept
+    )
+    if depth > 1:
+        for entry in kept:
+            if entry["kind"] == "dir":
+                children, child_truncated = query_tree(
+                    db, snapshot_id, entry["path"], depth - 1, max_tokens
+                )
+                entry["children"] = children
+                truncated = truncated or child_truncated
+    return kept, truncated
