@@ -147,3 +147,125 @@ def test_edges_for_unparsed_files(tmp_path):
         (snap,),
     ).fetchone()[0]
     assert declares == 0
+
+
+REL_KINDS = (
+    "imports",
+    "calls",
+    "extends",
+    "implements",
+    "declares_bean",
+    "injects",
+    "uses_property",
+    "routes",
+)
+
+
+def _make_rel_repo(tmp_path: Path) -> Path:
+    root = tmp_path / "repo"
+    (root / "sub").mkdir(parents=True)
+    (root / "sub" / "b.kt").write_text(
+        "package p\n\nclass Repo {\n    fun find(id: Long): Long = id\n}\n"
+    )
+    (root / "a.kt").write_text(
+        "package q\n\nimport p.Repo\n\n"
+        "class Ctl(private val repo: Repo) {\n"
+        "    fun m(id: Long): Long = repo.find(id)\n"
+        "    fun n(id: Long): Int = missing(id)\n"
+        "}\n"
+    )
+    return root
+
+
+def _rel_edges(db: Database, snapshot_id: str) -> list[tuple]:
+    return db.conn.execute(
+        "SELECT from_ref, to_ref, kind, confidence, method, location "
+        "FROM edges WHERE snapshot_id = ? AND kind IN (%s) "
+        "ORDER BY kind, from_ref, to_ref"
+        % ",".join("?" * len(REL_KINDS)),
+        (snapshot_id, *REL_KINDS),
+    ).fetchall()
+
+
+def test_relations_resolved_and_unresolved(tmp_path):
+    db = Database(tmp_path / "t.db")
+    snap = db.rebuild(_make_rel_repo(tmp_path))
+    edges = _rel_edges(db, snap)
+    assert (
+        "file:a.kt",
+        "symbol:p.Repo",
+        "imports",
+        "resolved",
+        "name-resolved",
+        "a.kt:3",
+    ) in edges
+    assert (
+        "symbol:q.Ctl.m",
+        "symbol:p.Repo.find",
+        "calls",
+        "resolved",
+        "name-resolved",
+        "a.kt:6",
+    ) in edges
+    assert (
+        "symbol:q.Ctl.n",
+        "symbol:missing",
+        "calls",
+        "unresolved",
+        "name-resolved",
+        "a.kt:7",
+    ) in edges
+
+
+def test_relations_ambiguous_name(tmp_path):
+    db = Database(tmp_path / "t.db")
+    root = _make_rel_repo(tmp_path)
+    (root / "c.kt").write_text(
+        "package r\n\nclass Other {\n    fun find(id: Long): Long = id\n}\n"
+    )
+    (root / "a.kt").write_text(
+        "package q\n\nclass Ctl {\n"
+        "    fun m(id: Long): Long = find(id)\n"
+        "}\n"
+    )
+    snap = db.rebuild(root)
+    edges = _rel_edges(db, snap)
+    assert ("symbol:q.Ctl.m", "symbol:find", "calls", "ambiguous", "name-resolved", "a.kt:4") in edges
+
+
+def test_relations_copied_for_unchanged_file(tmp_path):
+    db = Database(tmp_path / "t.db")
+    root = _make_rel_repo(tmp_path)
+    snap1 = db.rebuild(root)
+    before = _rel_edges(db, snap1)
+    (root / "sub" / "b.kt").write_text(
+        "package p\n\nclass Repo {\n    fun find(id: Long): Long = id\n    fun extra(): Unit {}\n}\n"
+    )
+    snap2 = db.rebuild(root)
+    assert snap2 != snap1
+    after = _rel_edges(db, snap2)
+    a_before = [e for e in before if "a.kt" in (e[0], e[5])]
+    a_after = [e for e in after if "a.kt" in (e[0], e[5])]
+    assert a_before == a_after
+
+
+def test_spring_edges_stored_with_confidence(tmp_path):
+    db = Database(tmp_path / "t.db")
+    root = tmp_path / "repo"
+    root.mkdir()
+    (root / "s.kt").write_text(
+        'package p\n\n'
+        "@RestController\n"
+        "class Ctl(private val repo: Repo) {\n"
+        '    @GetMapping("/api/x")\n'
+        '    fun m(): String = "x"\n'
+        "}\n\n"
+        "@Service\n"
+        "class Repo\n"
+    )
+    snap = db.rebuild(root)
+    edges = _rel_edges(db, snap)
+    assert ("symbol:p.Ctl", "bean:ctl", "declares_bean", "resolved", "syntax", "s.kt:3") in edges
+    assert ("symbol:p.Repo", "bean:repo", "declares_bean", "resolved", "syntax", "s.kt:9") in edges
+    assert ("symbol:p.Ctl", "bean:repo", "injects", "resolved", "name-resolved", "s.kt:3") in edges
+    assert ("symbol:p.Ctl.m", "route:GET /api/x", "routes", "resolved", "syntax", "s.kt:5") in edges

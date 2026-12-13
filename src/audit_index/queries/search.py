@@ -9,6 +9,13 @@ def query_search(db, snapshot_id, kind, q, max_tokens) -> list[dict]:
                 (snapshot_id,),
             )
         ]
+    if kind == "bean":
+        rows = db.conn.execute(
+            "SELECT DISTINCT substr(to_ref, 6) FROM edges "
+            "WHERE snapshot_id = ? AND kind = 'declares_bean' ORDER BY 1",
+            (snapshot_id,),
+        )
+        return [{"bean": r[0]} for r in rows]
     if kind == "entrypoint":
         kind_filter = "AND s.kind = 'entrypoint'"
     elif kind == "symbol":

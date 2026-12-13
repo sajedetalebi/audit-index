@@ -109,3 +109,80 @@ def test_no_secret_false_positive_on_short_or_benign():
         i for i in result.indicators if i.kind == "hardcoded_secret"
     ]
     assert secrets == []
+
+
+def test_kotlin_import_call_extend_relations():
+    result = parse_file(
+        b"package p\n\n"
+        b"import com.example.vuln.Order\n"
+        b"import com.example.vuln.OrderRepository\n"
+        b"import java.util.List\n\n"
+        b"class Ctl(private val repo: OrderRepository) : BaseService() {\n"
+        b"    fun m(id: Long): Order = repo.findById(id)\n"
+        b"}\n",
+        "kotlin",
+    )
+    rels = {(r.kind, r.from_ref, r.to_ref) for r in result.relations}
+    assert ("imports", None, "symbol:com.example.vuln.Order") in rels
+    assert ("imports", None, "symbol:com.example.vuln.OrderRepository") in rels
+    assert ("imports", None, "symbol:java.util.List") in rels
+    assert ("calls", "symbol:p.Ctl.m", "symbol:findById") in rels
+    assert ("extends", "symbol:p.Ctl", "symbol:BaseService") in rels
+
+
+def test_kotlin_spring_relations():
+    result = parse_file(
+        b"package p\n\n"
+        b"@RestController\n"
+        b"class Ctl(private val repo: Repo) {\n"
+        b'    @GetMapping("/api/x")\n'
+        b'    fun m(): String = "x"\n'
+        b"}\n\n"
+        b'@Service("orders")\n'
+        b"class Repo\n\n"
+        b"@Configuration\n"
+        b"class Conf {\n"
+        b'    @Bean("tx")\n'
+        b"    fun tx(): Tx = Tx()\n"
+        b"}\n\n"
+        b"class Props {\n"
+        b'    @Value("${app.timeout}")\n'
+        b"    lateinit var timeout: String\n"
+        b"}\n",
+        "kotlin",
+    )
+    rels = {(r.kind, r.from_ref, r.to_ref) for r in result.relations}
+    assert ("declares_bean", "symbol:p.Ctl", "bean:ctl") in rels
+    assert ("declares_bean", "symbol:p.Repo", "bean:orders") in rels
+    assert ("declares_bean", "symbol:p.Conf", "bean:conf") in rels
+    assert ("declares_bean", "symbol:p.Conf.tx", "bean:tx") in rels
+    assert ("injects", "symbol:p.Ctl", "bean:repo") in rels
+    assert ("routes", "symbol:p.Ctl.m", "route:GET /api/x") in rels
+    assert ("uses_property", "symbol:p.Props", "property:app.timeout") in rels
+
+
+def test_java_extends_implements_relations():
+    result = parse_file(
+        b"package p;\n\n"
+        b"public class Ctl extends Base implements Runnable {\n"
+        b"    public void run() {}\n"
+        b"}\n",
+        "java",
+    )
+    rels = {(r.kind, r.from_ref, r.to_ref) for r in result.relations}
+    assert ("extends", "symbol:p.Ctl", "symbol:Base") in rels
+    assert ("implements", "symbol:p.Ctl", "symbol:Runnable") in rels
+
+
+def test_java_import_and_call_relations():
+    result = parse_file(
+        b"package p;\n\n"
+        b"import p.Repo;\n\n"
+        b"public class Ctl {\n"
+        b"    public long m(long id) { return new Repo().find(id); }\n"
+        b"}\n",
+        "java",
+    )
+    rels = {(r.kind, r.from_ref, r.to_ref) for r in result.relations}
+    assert ("imports", None, "symbol:p.Repo") in rels
+    assert ("calls", "symbol:p.Ctl.m", "symbol:find") in rels

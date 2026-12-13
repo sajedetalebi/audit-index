@@ -31,11 +31,31 @@ CREATE TABLE IF NOT EXISTS indicators(
 CREATE TABLE IF NOT EXISTS parse_errors(
   id INTEGER PRIMARY KEY, file_id INTEGER NOT NULL REFERENCES files(id),
   message TEXT NOT NULL, start_byte INTEGER NOT NULL, end_byte INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS relations(
+  id INTEGER PRIMARY KEY, file_id INTEGER NOT NULL REFERENCES files(id),
+  from_ref TEXT NOT NULL, to_ref TEXT NOT NULL, kind TEXT NOT NULL,
+  confidence TEXT NOT NULL, location TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS edges(
   id INTEGER PRIMARY KEY, snapshot_id TEXT NOT NULL REFERENCES snapshots(id),
   from_ref TEXT NOT NULL, to_ref TEXT NOT NULL, kind TEXT NOT NULL,
   confidence TEXT NOT NULL, method TEXT NOT NULL, location TEXT NOT NULL);
 """
+
+# Kinds whose targets are matched against the snapshot's declared names.
+NAME_RESOLVED_KINDS = ("imports", "calls", "extends", "implements", "injects")
+
+# Extraction technique per edge kind; confidence carries the resolution
+# outcome (resolved / ambiguous / unresolved / candidate).
+RELATION_METHOD = {
+    "imports": "name-resolved",
+    "calls": "name-resolved",
+    "extends": "name-resolved",
+    "implements": "name-resolved",
+    "injects": "name-resolved",
+    "declares_bean": "syntax",
+    "uses_property": "syntax",
+    "routes": "syntax",
+}
 
 
 @dataclass
@@ -151,6 +171,7 @@ class Database:
             file_id = cur.lastrowid
             file_rows[r.path] = file_id
             self._insert_parse_rows(snap, file_id, r.path, parses.get(r.path), edges)
+        self._resolve_relation_edges(snap, edges)
         self._insert_edges(snap, edges)
         self.conn.commit()
         return snap
@@ -210,6 +231,19 @@ class Database:
                 "INSERT INTO parse_errors(file_id, message, start_byte, end_byte) "
                 "VALUES (?,?,?,?)",
                 (file_id, e.message, e.start_byte, e.end_byte),
+            )
+        for rel in parse.relations:
+            self.conn.execute(
+                "INSERT INTO relations(file_id, from_ref, to_ref, kind, "
+                "confidence, location) VALUES (?,?,?,?,?,?)",
+                (
+                    file_id,
+                    rel.from_ref or f"file:{path}",
+                    rel.to_ref,
+                    rel.kind,
+                    rel.confidence,
+                    f"{path}:{rel.line}",
+                ),
             )
 
     def _insert_edges(self, snap: str, edges: list[EdgeRecord]) -> None:
@@ -282,6 +316,7 @@ class Database:
                 self._insert_parse_rows(snap, file_id, r.path, parses.get(r.path), edges)
             elif prev and r.lang in ("kotlin", "java"):
                 self._copy_parse_rows(snap, prev, r.path, file_id, edges)
+        self._resolve_relation_edges(snap, edges)
         self._insert_edges(snap, edges)
         self.conn.commit()
         return snap
@@ -342,6 +377,80 @@ class Database:
                 "INSERT INTO parse_errors(file_id, message, start_byte, end_byte) "
                 "VALUES (?,?,?,?)",
                 (new_file_id, message, sb, eb),
+            )
+        for from_ref, to_ref, kind, confidence, location in self.conn.execute(
+            "SELECT from_ref, to_ref, kind, confidence, location "
+            "FROM relations WHERE file_id = ?",
+            (old_id,),
+        ):
+            self.conn.execute(
+                "INSERT INTO relations(file_id, from_ref, to_ref, kind, "
+                "confidence, location) VALUES (?,?,?,?,?,?)",
+                (new_file_id, from_ref, to_ref, kind, confidence, location),
+            )
+
+    def _resolve_relation_edges(self, snap: str, edges: list[EdgeRecord]) -> None:
+        """Resolve candidate relations against the snapshot's declared names.
+
+        Name resolution, never type resolution: a target that matches one
+        declared fqn by name is `resolved`; several matches are
+        `ambiguous`; none is `unresolved`. Bean injections that cannot be
+        matched to a bean declared in this snapshot stay `candidate`.
+        """
+        fqns = {
+            row[0]
+            for row in self.conn.execute(
+                "SELECT s.fqn FROM symbols s JOIN files f ON f.id = s.file_id "
+                "WHERE f.snapshot_id = ?",
+                (snap,),
+            )
+        }
+        name_map: dict[str, list[str]] = {}
+        for fqn in fqns:
+            name_map.setdefault(fqn.rsplit(".", 1)[-1], []).append(fqn)
+        beans: set[str] = set()
+        for (to_ref,) in self.conn.execute(
+            "SELECT r.to_ref FROM relations r JOIN files f ON f.id = r.file_id "
+            "WHERE f.snapshot_id = ? AND r.kind = 'declares_bean'",
+            (snap,),
+        ):
+            if to_ref.startswith("bean:"):
+                beans.add(to_ref[len("bean:") :])
+
+        for from_ref, to_ref, kind, confidence, location in self.conn.execute(
+            "SELECT r.from_ref, r.to_ref, r.kind, r.confidence, r.location "
+            "FROM relations r JOIN files f ON f.id = r.file_id "
+            "WHERE f.snapshot_id = ?",
+            (snap,),
+        ):
+            method = RELATION_METHOD.get(kind, "name-resolved")
+            if kind in ("imports", "calls", "extends", "implements"):
+                target = to_ref[len("symbol:") :]
+                if target in fqns:
+                    confidence = "resolved"
+                else:
+                    matches = name_map.get(target.rsplit(".", 1)[-1], [])
+                    if len(matches) == 1:
+                        to_ref = f"symbol:{matches[0]}"
+                        confidence = "resolved"
+                    elif len(matches) > 1:
+                        confidence = "ambiguous"
+                    else:
+                        confidence = "unresolved"
+            elif kind == "injects":
+                confidence = (
+                    "resolved" if to_ref[len("bean:") :] in beans else "candidate"
+                )
+            # declares_bean / uses_property / routes keep parse confidence
+            edges.append(
+                EdgeRecord(
+                    from_ref=from_ref,
+                    to_ref=to_ref,
+                    kind=kind,
+                    confidence=confidence,
+                    method=method,
+                    location=location,
+                )
             )
 
     def store_edges(self, snapshot_id: str, edges: list[EdgeRecord]) -> None:

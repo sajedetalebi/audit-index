@@ -276,3 +276,33 @@ def test_source_flags_stale_content(tmp_path):
     )
     assert result2.returncode == 0
     assert any(e.get("stale") is True for e in out2["results"])
+
+
+def test_search_bean_kind(tmp_path):
+    db = tmp_path / "i.db"
+    build(db)
+    result, out = run_cli(tmp_path, "search", "--kind", "bean", db=db)
+    assert result.returncode == 0, result.stderr
+    beans = [e["bean"] for e in out["results"]]
+    assert "orderController" in beans
+    assert "webhookController" in beans
+
+
+def test_neighbors_include_spring_edges(tmp_path):
+    db = tmp_path / "i.db"
+    build(db)
+    result, out = run_cli(
+        tmp_path,
+        "neighbors",
+        "--symbol",
+        "com.example.vuln.OrderController",
+        "--depth",
+        "2",
+        db=db,
+    )
+    assert result.returncode == 0
+    kinds = {e["kind"] for e in out["results"]}
+    assert {"declares_bean", "injects", "routes"} <= kinds
+    injects = [e for e in out["results"] if e["kind"] == "injects"]
+    assert any(e["to_ref"] == "bean:orderRepository" for e in injects)
+    assert all(e["method"] in ("syntax", "name-resolved") for e in out["results"])
