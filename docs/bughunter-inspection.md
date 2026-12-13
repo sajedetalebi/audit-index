@@ -4,7 +4,8 @@ Plugin: Claude-BugHunter v2.1.0 (elementalsouls, MIT), installed 2026-11-30
 via `scripts/install.sh --no-shell` → 85 skills in `~/.claude/skills/`
 (the `hunt-*` family, `bb-methodology`, `triage-validation`, `report-writing`,
 `bugcrowd-reporting`, …) and 16 slash commands. Prior reference run:
-`security-reports/CLAUDE_BUGHUNTER_2026-11-30_gateway.md` in the gateway repo.
+the 2026-11-30 BugHunter report against an internal production service
+(report kept in that repo's `security-reports/`, not published here).
 
 ## Static-repo invocation model (what the BH prompt must describe)
 

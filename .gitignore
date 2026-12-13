@@ -5,3 +5,10 @@ __pycache__/
 dist/
 .pytest_cache/
 .idea/
+
+# local-only benchmark scratch (session dumps, fixture copies, agent scratch)
+benchmarks/spike/
+benchmarks/spike-sessions.txt
+benchmarks/runs/*/fixture/
+benchmarks/runs/*/output/agents/
+benchmarks/runs/*/output/candidates-working.json

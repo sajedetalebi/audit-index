@@ -2,7 +2,7 @@
 
 Two live headless audits on the planted-vulnerability fixture
 (12 Kotlin sources, 5 planted vulns). User-approved with
-`--permission-mode bypassPermissions`. Model: deepseek-v4-pro.
+`--permission-mode bypassPermissions`.
 
 ## Verdict: WORKS
 
@@ -46,10 +46,10 @@ complete artifacts. Two harness implications were found and are fixed.
 ## Harness implications (both fixed, committed)
 
 1. **Session discovery attribution** — the spike's global scan picked up
-   concurrent sessions from other projects (this session included).
-   `run_one` now scopes discovery to the run's project dir by path
-   prefix (`session_prefix`, defaulting to the staged fixture's project
-   slug); `test_run_one_ignores_foreign_sessions` pins it.
+   concurrent sessions from unrelated local work (the driving session
+   included). `run_one` now scopes discovery to the run's project dir
+   by path prefix (`session_prefix`, defaulting to the staged fixture's
+   project slug); `test_run_one_ignores_foreign_sessions` pins it.
 2. **BugHunter finding grammar** — the provisional `- A1 —` line grammar
    was wrong; the real report uses `### N. Title` sections with file
    refs in the body. The extractor now parses that format
