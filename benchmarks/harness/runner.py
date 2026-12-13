@@ -88,16 +88,17 @@ def run_one(
     before = snapshot_sessions(projects)
     start = time.monotonic()
     try:
+        cmd = [
+            claude_cmd,
+            "-p",
+            prompt,
+            "--permission-mode",
+            permission_mode,
+        ]
+        if spec.model:
+            cmd += ["--model", spec.model]
         proc = subprocess.run(
-            [
-                claude_cmd,
-                "-p",
-                prompt,
-                "--permission-mode",
-                permission_mode,
-                "--model",
-                spec.model,
-            ],
+            cmd,
             cwd=staged,
             capture_output=True,
             text=True,

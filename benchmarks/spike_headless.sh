@@ -48,7 +48,7 @@ Follow the skill's phases exactly: reconnaissance, one hunter wave, one final co
 EOF
 echo "=== run 1: cloudflare quick ==="
 start=$(date +%s)
-(cd "$FIX" && claude -p "$(cat "$SCRATCH/prompt-cf.md")" --permission-mode bypassPermissions --model deepseek-v4-pro) > "$SCRATCH/run-cf.log" 2>&1 || true
+(cd "$FIX" && claude -p "$(cat "$SCRATCH/prompt-cf.md")" --permission-mode bypassPermissions) > "$SCRATCH/run-cf.log" 2>&1 || true
 dur1=$(( $(date +%s) - start ))
 echo "run1_duration_sec: $dur1" >> "$here/spike-sessions.txt"
 { echo "--- run1 (cloudflare) sessions:"; new_sessions; } >> "$here/spike-sessions.txt"
@@ -68,7 +68,7 @@ Write the final report in the plugin's impact-first format to: $OUT_BH/REPORT.md
 EOF
 echo "=== run 2: bughunter ==="
 start=$(date +%s)
-(cd "$FIX" && claude -p "$(cat "$SCRATCH/prompt-bh.md")" --permission-mode bypassPermissions --model deepseek-v4-pro) > "$SCRATCH/run-bh.log" 2>&1 || true
+(cd "$FIX" && claude -p "$(cat "$SCRATCH/prompt-bh.md")" --permission-mode bypassPermissions) > "$SCRATCH/run-bh.log" 2>&1 || true
 dur2=$(( $(date +%s) - start ))
 echo "run2_duration_sec: $dur2" >> "$here/spike-sessions.txt"
 { echo "--- run2 (bughunter) sessions:"; new_sessions; } >> "$here/spike-sessions.txt"

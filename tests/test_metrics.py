@@ -13,7 +13,7 @@ def _transcript(path: Path, sidechain=False):
             "type": "assistant",
             "sessionId": "s",
             "message": {
-                "model": "deepseek-v4-pro",
+                "model": "test-model",
                 "role": "assistant",
                 "content": [
                     {

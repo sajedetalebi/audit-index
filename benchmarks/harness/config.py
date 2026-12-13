@@ -11,7 +11,7 @@ class VariantSpec:
     budget: int  # agent-invocation cap
     extra_parts: list[str] = field(default_factory=list)  # "repomap" | "adapter"
     db_path: Path | None = None
-    model: str = "deepseek-v4-pro"
+    model: str = ""  # empty = the platform's configured default model
 
 
 VARIANT_SPECS = {
