@@ -16,11 +16,26 @@ def run_report(sessions_dir: Path, session_id: str | None) -> dict:
         payload = metrics.to_dict()
         payload["motivating_figure_reconciliation"] = {
             "target": MOTIVATING_TARGET,
-            "actual_total": metrics.totals["total"],
-            "fraction": metrics.totals["total"] / MOTIVATING_TARGET,
-            "note": "totals.sum(input, cache_creation, cache_read, output) "
-            "across parent and agent sessions; the motivating '1.5M tokens' "
-            "figure is reconciled here, not assumed.",
+            "raw_total": metrics.totals["total"],
+            "non_cache_tokens": (
+                metrics.totals["input_tokens"]
+                + metrics.totals["cache_creation_input_tokens"]
+                + metrics.totals["output_tokens"]
+            ),
+            "cache_read_tokens": metrics.totals["cache_read_input_tokens"],
+            "raw_fraction_of_target": metrics.totals["total"] / MOTIVATING_TARGET,
+            "non_cache_fraction_of_target": (
+                metrics.totals["input_tokens"]
+                + metrics.totals["cache_creation_input_tokens"]
+                + metrics.totals["output_tokens"]
+            )
+            / MOTIVATING_TARGET,
+            "note": "Defined in docs/token-accounting.md: raw_total sums "
+            "input, cache_creation, cache_read and output across parent and "
+            "agent sessions; non_cache_tokens excludes cache reads; "
+            "thinking_tokens are reported separately and never added to "
+            "totals. The motivating '1.5M tokens' figure is reconciled "
+            "here, not assumed.",
         }
         return payload
 

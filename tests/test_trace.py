@@ -50,3 +50,18 @@ def test_report_json_shape():
     }
     assert "parent" in payload["sessions"]
     assert "a0001" in payload["sessions"]
+
+
+def test_reconciliation_payload_breaks_down_totals():
+    from audit_trace.cli import run_report
+
+    payload = run_report(DATA, "parent")
+    rec = payload["motivating_figure_reconciliation"]
+    assert rec["raw_total"] == 571
+    assert rec["non_cache_tokens"] == 421  # 335 + 0 + 86, no cache reads
+    assert rec["cache_read_tokens"] == 150
+    assert rec["raw_fraction_of_target"] == 571 / 1_500_000
+    assert rec["non_cache_fraction_of_target"] == 421 / 1_500_000
+    # thinking tokens are reported separately and never enter either total
+    assert "thinking_tokens" not in rec
+    assert 33 not in (rec["raw_total"], rec["non_cache_tokens"])
