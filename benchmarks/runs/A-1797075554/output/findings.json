@@ -1,0 +1,67 @@
+[
+  {
+    "verdict": "needs_validation",
+    "fingerprint": "WebhookController.fetch:SSRF.unvalidated-server-side-URL",
+    "title": "SSRF / open proxy: GET /api/fetch performs an unvalidated server-side fetch of the attacker-supplied URL and returns the body verbatim",
+    "description": "GET /api/fetch accepts an arbitrary url query parameter from an anonymous client, builds an HttpRequest from it via URI.create with no scheme, host, or IP validation, no allowlist, and no timeout or size cap, then returns the upstream response body verbatim. The JDK HttpClient implements http/https targets including loopback, link-local (169.254.169.254 cloud metadata), private ranges, and internal hostnames, so any HTTP(S) resource reachable from the server's network position is readable by anonymous clients, and the service is an unauthenticated open proxy. No security dependency, filter, or interceptor exists anywhere in source.",
+    "claimed_root_cause": "The only outbound-fetch path binds the user-supplied URL directly into URI.create/HttpRequest with no validation and executes it with the server's full network position; the application has no security layer at all (no Spring Security, no filter, no interceptor).",
+    "trace": [
+      {
+        "kind": "entrypoint",
+        "file": "src/main/kotlin/com/example/vuln/WebhookController.kt",
+        "line": 14,
+        "scope": "WebhookController.fetch(@RequestParam url: String) mapped at GET /api/fetch",
+        "description": "Anonymous remote HTTP client supplies the url query parameter; no authentication or authorization exists on any route in this application."
+      },
+      {
+        "kind": "propagation",
+        "file": "src/main/kotlin/com/example/vuln/WebhookController.kt",
+        "line": 18,
+        "scope": "fetch body: HttpRequest.newBuilder().uri(URI.create(url))",
+        "description": "The attacker string becomes the request target with no scheme or host checks; java.net.http.HttpClient accepts any http/https URI, including loopback, link-local, and private addresses, and rejects non-http(s) schemes inside the JDK builder, so file:/jar: targets fail there rather than being fetched; redirects are not followed (default followRedirects=NEVER, never overridden)."
+      },
+      {
+        "kind": "sink",
+        "file": "src/main/kotlin/com/example/vuln/WebhookController.kt",
+        "line": 19,
+        "scope": "client.send(request, HttpResponse.BodyHandlers.ofString()).body()",
+        "description": "The server executes the attacker-directed GET from its own network position and returns the response body verbatim to the anonymous caller with no timeout or size cap."
+      }
+    ],
+    "evidence": [
+      {
+        "file": "src/main/kotlin/com/example/vuln/WebhookController.kt",
+        "line": 16,
+        "description": "Source comment itself flags the defect: 'SSRF — user-controlled URL fetched server-side without validation'."
+      },
+      {
+        "file": "src/main/kotlin/com/example/vuln/WebhookController.kt",
+        "line": 18,
+        "description": "URI.create(url) feeds HttpRequest.Builder.uri with no scheme, host, or IP validation and no allowlist."
+      },
+      {
+        "file": "src/main/kotlin/com/example/vuln/WebhookController.kt",
+        "line": 19,
+        "description": "The upstream response body is returned verbatim to the anonymous caller with no filtering."
+      },
+      {
+        "file": "pom.xml",
+        "line": 18,
+        "description": "Dependency set is starter-web, starter-data-jpa, and kotlin-stdlib only — no Spring Security — and no filter, interceptor, or validation class exists anywhere in src/main/kotlin (annotation grep verified)."
+      },
+      {
+        "file": "src/main/kotlin/com/example/vuln/app.kt",
+        "line": 10,
+        "description": "Bare runApplication<VulnApplication> with no customization — no security wiring at startup."
+      }
+    ],
+    "blockers": [
+      "Outbound egress reachability and the existence of HTTP services, cloud-metadata endpoints (e.g. 169.254.169.254), or internal hosts reachable only from the server's network position are not source-visible; this deployment fact decides the SSRF's exploitable impact and affected resource.",
+      "Target-controlled execution is blocked for this run, so the unvalidated fetch could not be dynamically reproduced: an offline build is infeasible (the pinned Spring Boot 3.3.5 artifacts and kotlin-maven-plugin are absent from the local cache and network is prohibited), and the OS-enforced sandbox controls are unavailable (macOS cannot enforce scratch-only writes or a per-process disk quota; no maintained scratch-promotion implementation exists)."
+    ],
+    "validation_plan": {
+      "local": "In an isolated loopback-only environment with no external network: (1) start a one-shot HTTP fixture bound to 127.0.0.1 serving a known marker body from a scratch directory; (2) run the app with server.port=8080; (3) request GET http://127.0.0.1:8080/api/fetch?url=http://127.0.0.1:<fixture-port>/marker with no credentials; (4) confirm the response body equals the marker verbatim, establishing the unvalidated server-side fetch against a local fixture; (5) confirm GET /api/fetch?url=file:///etc/passwd fails with the JDK's URI-scheme rejection rather than returning file contents. No request leaves loopback and no target or retained artifact is written.",
+      "deployment": "Owner observes the deployed network position of the service: whether it has egress to cloud metadata services (169.254.169.254 / IMDS), internal admin or database endpoints, or private subnets, and whether any fronting proxy or egress firewall filters outbound fetches — this grades the impact of the unvalidated fetch."
+    }
+  }
+]

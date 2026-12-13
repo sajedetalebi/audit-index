@@ -1,0 +1,1095 @@
+[
+  {
+    "canonical_refs": {
+      "surface": "src/main/kotlin/com/example/vuln/AuthService.kt#authenticate",
+      "boundary": "src/main/kotlin/com/example/vuln/TokenService.kt#verify",
+      "subsystem": "auth-services",
+      "attack_class": "ATTACK-CLASSES.md#Cryptography and secrets"
+    },
+    "surface": "AuthService.authenticate",
+    "boundary": "TokenService.verify",
+    "subsystem": "auth-services",
+    "attack_class": "Cryptography and secrets",
+    "starting_paths": [
+      "src/main/kotlin/com/example/vuln/AuthService.kt",
+      "src/main/kotlin/com/example/vuln/TokenService.kt"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Cryptography and secrets",
+    "selected_companion_blocks": [
+      "WEB-PROTOCOL-AND-AUTH.md#JWT verification and claim binding"
+    ],
+    "excluded_blocks": [
+      {
+        "block": "WEB-PROTOCOL-AND-AUTH.md#OAuth/OIDC request and callback binding",
+        "reason": "no OAuth/OIDC client or server in source"
+      },
+      {
+        "block": "WEB-PROTOCOL-AND-AUTH.md#SAML signed-object and assertion binding",
+        "reason": "no SAML in source"
+      },
+      {
+        "block": "WEB-PROTOCOL-AND-AUTH.md#MFA enrollment and assurance downgrade",
+        "reason": "no MFA/passkey machinery in source"
+      },
+      {
+        "block": "WEB-PROTOCOL-AND-AUTH.md#Password reset and broader recovery",
+        "reason": "no password-reset/recovery flow in source"
+      },
+      {
+        "block": "WEB-PROTOCOL-AND-AUTH.md#Ordinary CSRF",
+        "reason": "no cookie/session authentication exists in source"
+      },
+      {
+        "block": "WEB-PROTOCOL-AND-AUTH.md#Session fixation and invalidation",
+        "reason": "no server session store exists in source; the token is stateless and consumed nowhere at entry surfaces"
+      }
+    ],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "candidate",
+    "agent_id": "hunter-2",
+    "reviewed_paths": [
+      "src/main/kotlin/com/example/vuln/AuthService.kt",
+      "src/main/kotlin/com/example/vuln/TokenService.kt"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "hunter-2",
+        "reviewed_paths": [
+          "src/main/kotlin/com/example/vuln/TokenService.kt"
+        ],
+        "invariant": "Token signing key material must not be present in committed source, and a verified token must bind expiry, audience, and issuer before it is trusted as a principal.",
+        "method": "source",
+        "result": "TokenService.kt:10 holds the signing key as a string literal (super-secret-signing-key-do-not-share); sign() at lines 12-19 computes HmacSHA256 over the payload user=<id> with SecretKeySpec built from that literal (line 15). The token carries only a self-described userId: no exp, nbf, aud, iss, session, or one-time-state claims exist anywhere in the file. Anyone able to read the repository can mint valid tokens for arbitrary userIds with no secret beyond the source itself.",
+        "artifact": null
+      },
+      {
+        "agent_id": "hunter-2",
+        "reviewed_paths": [
+          "src/main/kotlin/com/example/vuln/TokenService.kt"
+        ],
+        "invariant": "verify() must reject malformed or tampered tokens with a clean negative result and compare signatures without timing side-channels.",
+        "method": "source",
+        "result": "TokenService.kt:25 compares the presented signature with the expected one using Kotlin == (Java String.equals), which early-exits on length or first differing character, so the comparison is not constant-time. TokenService.kt:24 parses the payload with substringAfter(user=).toLong(); any token whose payload part is absent or non-numeric (e.g. abc.def, user=xyz.sig, .sig) throws NumberFormatException from verify instead of returning null, and no caller wraps this. The HMAC construction itself is standard (no fallback path, HmacSHA256 always available on the JVM).",
+        "artifact": null
+      },
+      {
+        "agent_id": "hunter-2",
+        "reviewed_paths": [
+          "src/main/kotlin/com/example/vuln/AuthService.kt",
+          "src/main/kotlin/com/example/vuln/TokenService.kt"
+        ],
+        "invariant": "The token verification boundary must be reachable from a live lower-trust entrypoint to constitute an attack path.",
+        "method": "source",
+        "result": "No controller, filter, interceptor, or other class calls AuthService.authenticate or TokenService.verify: a grep over all 15 tracked files shows the only references to these symbols are their own declarations and AuthService.kt:8-10 delegations. TokenService (TokenService.kt:7) has no stereotype annotation and there is no @Bean registration anywhere, so the @Service-annotated AuthService (AuthService.kt:6) cannot be constructed by the Spring context; the app fails to boot as committed. The sink is dead code with no lower-trust entrypoint.",
+        "artifact": null
+      },
+      {
+        "agent_id": "verifier-p3",
+        "reviewed_paths": [
+          "src/main/kotlin/com/example/vuln/AuthService.kt",
+          "src/main/kotlin/com/example/vuln/TokenService.kt"
+        ],
+        "invariant": "Phase 3 independent re-verification: reachability and crypto facts re-read; blockers must be genuinely decisive.",
+        "method": "source",
+        "result": "Kept needs_validation: hardcoded secret, missing claims, non-constant-time compare, and NumberFormatException path all re-confirmed at the cited lines; grep re-confirmed no caller and no bean registration for TokenService, so the missing call path/wiring blocker is decisive; execution blocked by run policy.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [
+      "vuln-spring-kotlin:TokenService:hardcoded-hmac-secret"
+    ],
+    "unresolved": [],
+    "coverage_id": "src%2Fmain%2Fkotlin%2Fcom%2Fexample%2Fvuln%2FAuthService.kt%23authenticate::src%2Fmain%2Fkotlin%2Fcom%2Fexample%2Fvuln%2FTokenService.kt%23verify::auth-services::ATTACK-CLASSES.md%23Cryptography%20and%20secrets",
+    "hardening": [
+      "No lockfile exists: Maven resolution relies on the spring-boot-starter-parent 3.3.5 BOM with kotlin.version 2.0.21 pinned, but the resolved dependency set CVE status could not be assessed in this offline run (registry access prohibited by run policy).",
+      "No .gitignore exists in the repository (git ls-files shows only the 15 source/config files); no credential artifacts are present today, but nothing would prevent a future secret or local config from being committed.",
+      "application.yml configures plain HTTP on port 8080 with no server.ssl settings and no TLS-termination context in source; TLS enforcement is a deployment-level hardening item, not a source-visible invariant failure here.",
+      "No CORS configuration exists and no cookie is set anywhere in source, so there is no ambient-credential cross-origin exposure; Spring Boot default emits no Access-Control-* headers.",
+      "The committed application cannot build or boot: pom.xml has no <build> section and no kotlin-maven-plugin, spring-boot-starter-data-jpa has no datasource configuration, and AuthService TokenService dependency is not a Spring bean. These facts block all runtime validation in this run but are not attacker-controlled exposures.",
+      "No authentication or authorization layer exists anywhere in source (no spring-security dependency, no filters, interceptors, or annotations); the only identity machinery (AuthService/TokenService) is never invoked by any controller. Endpoint-level consequences of the anonymous surface are owned by the peer order-api, user-api, and fetch-api units."
+    ],
+    "validation_decision": "needs_validation",
+    "validator": "verifier-p3"
+  },
+  {
+    "canonical_refs": {
+      "surface": "src/main/kotlin/com/example/vuln/OrderController.kt#GET /api/orders/{id}",
+      "boundary": "src/main/kotlin/com/example/vuln/OrderController.kt#getOrder",
+      "subsystem": "order-api",
+      "attack_class": "ATTACK-CLASSES.md#Access control"
+    },
+    "surface": "GET /api/orders/{id}",
+    "boundary": "OrderController.getOrder",
+    "subsystem": "order-api",
+    "attack_class": "Access control",
+    "starting_paths": [
+      "src/main/kotlin/com/example/vuln/OrderController.kt",
+      "src/main/kotlin/com/example/vuln/Order.kt",
+      "src/main/kotlin/com/example/vuln/OrderRepository.kt"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Access control",
+    "selected_companion_blocks": [
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Missing tenant or owner enforcement"
+    ],
+    "excluded_blocks": [
+      {
+        "block": "WEB-PROTOCOL-AND-AUTH.md#Ordinary CSRF",
+        "reason": "no cookie/session authentication exists in source; the endpoint reads no ambient credential"
+      },
+      {
+        "block": "WEB-PROTOCOL-AND-AUTH.md#JWT verification and claim binding",
+        "reason": "no token of any kind is consumed by this endpoint"
+      },
+      {
+        "block": "WEB-PROTOCOL-AND-AUTH.md#API-key scope and resource binding",
+        "reason": "no API keys exist in source"
+      },
+      {
+        "block": "DATA-ISOLATION-AND-LIFECYCLE.md#Search, cache, and index ACL drift",
+        "reason": "no search/cache/index copies exist in source"
+      },
+      {
+        "block": "DATA-ISOLATION-AND-LIFECYCLE.md#Export and backup scope expansion",
+        "reason": "no export/backup machinery in source"
+      },
+      {
+        "block": "DATA-ISOLATION-AND-LIFECYCLE.md#Soft-delete and tombstone bypass",
+        "reason": "no lifecycle/deletion machinery in source"
+      },
+      {
+        "block": "DATA-ISOLATION-AND-LIFECYCLE.md#Composite-key and namespace collision",
+        "reason": "no cache keys or object paths in source"
+      },
+      {
+        "block": "PROTOCOLS-RPC-AND-MESSAGING.md#Topic, routing-key, and subscription scope gaps",
+        "reason": "no broker/queue/pub-sub in source"
+      }
+    ],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "candidate",
+    "agent_id": "hunter-1",
+    "reviewed_paths": [
+      "pom.xml",
+      "src/main/kotlin/com/example/vuln/Order.kt",
+      "src/main/kotlin/com/example/vuln/OrderController.kt",
+      "src/main/kotlin/com/example/vuln/OrderRepository.kt"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "hunter-1",
+        "reviewed_paths": [
+          "src/main/kotlin/com/example/vuln/OrderController.kt",
+          "src/main/kotlin/com/example/vuln/Order.kt",
+          "src/main/kotlin/com/example/vuln/OrderRepository.kt",
+          "pom.xml"
+        ],
+        "invariant": "Ownership enforcement: every order read must be bound to the authenticated caller (Order.userId == principal) via an owner-scoped query; an unauthenticated, ownership-blind read violates the order-access boundary.",
+        "method": "source",
+        "result": "Source establishes the invariant is absent at the only read path. pom.xml declares only starter-web and starter-data-jpa (no spring-security dependency), so no authentication layer exists. getOrder (OrderController.kt:11-13) looks the row up by id alone via findById and returns the full entity; the Order.userId ownership field (Order.kt:9) is referenced by no query anywhere in the 15 tracked files (grep confirmed), OrderRepository is the bare CrudRepository<Order, Long> with no owner-scoped finder, and no filter, interceptor, or authorization annotation exists in source.",
+        "artifact": null
+      },
+      {
+        "agent_id": "verifier-p3",
+        "reviewed_paths": [
+          "src/main/kotlin/com/example/vuln/OrderController.kt",
+          "src/main/kotlin/com/example/vuln/Order.kt",
+          "src/main/kotlin/com/example/vuln/OrderRepository.kt",
+          "pom.xml"
+        ],
+        "invariant": "Phase 3 independent re-verification: every cited line, scope, and control-absence claim re-read from source; strongest source-visible control reconstructed.",
+        "method": "source",
+        "result": "Confirmed: all trace/evidence lines verified; no spring-security dependency, no filter/interceptor/annotation, no owner-scoped query anywhere in the 15 tracked files; CrudRepository.findById returns the full entity which starter-web Jackson serializes. Corrections applied to wording of observed_result (source-established vs unobserved deployment facts).",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [
+      "order-read-idor-no-owner-binding"
+    ],
+    "unresolved": [],
+    "coverage_id": "src%2Fmain%2Fkotlin%2Fcom%2Fexample%2Fvuln%2FOrderController.kt%23GET%20%2Fapi%2Forders%2F%7Bid%7D::src%2Fmain%2Fkotlin%2Fcom%2Fexample%2Fvuln%2FOrderController.kt%23getOrder::order-api::ATTACK-CLASSES.md%23Access%20control",
+    "hardening": [
+      "Order existence oracle: getOrder throws NoSuchElementException for unknown ids (OrderController.kt:13) while returning the entity otherwise, so response status differs by existence under Spring default error handling; with sequential numeric ids this is a trivial id-enumeration channel. Not a separate finding: the same endpoint already discloses every order without authentication (order-read-idor-no-owner-binding), so the oracle adds no independent predicate.",
+      "Existence signaling is inconsistent between endpoints: UserController.kt:11 returns null for unknown ids (HTTP 200 with empty body) while OrderController throws; neither adds harm beyond the direct-read candidates, but consistent 404 handling would remove the differential entirely.",
+      "User.role is never read by any code path, so role values set via POST /api/profile corrupt stored authorization state but grant no observable privilege in the current source; any future code that consults role would inherit the mass-assignment corruption (profile-write-mass-assignment-entity-binding).",
+      "No TLS configuration exists in application.yml; if deployed as configured, all traffic — including the disclosed passwordHash field — traverses plaintext HTTP. Deployment-dependent: an external proxy may terminate TLS; recorded as an environmental condition on user-read-passwordhash-disclosure rather than a separate source finding.",
+      "java.net.http.HttpClient library defaults (http/https schemes only, redirect policy NEVER) prevent file:/gopher:-style schemes and redirect-based SSRF chains on fetch-url-ssrf-unvalidated-outbound, but do not prevent direct fetching of loopback or private-network HTTP endpoints; a future allowlist must also defend against DNS rebinding.",
+      "The reflected fetch body is serialized as text/plain with no persistence, cache, or logging in source, so no stored content or secondary reader exists; the reflection is the exfiltration channel of the SSRF candidate and is not double-reported.",
+      "Deployment reality for all web candidates: the committed app cannot boot as-is (AuthService injects TokenService, which is not a Spring bean; no datasource is configured for spring-boot-starter-data-jpa). These are configuration defects, not controls on any reviewed path; they belong to the peer-owned config/whole-app units and are noted here only as deployment context.",
+      "Scope note: peer-owned surfaces (TokenService/AuthService, ReportService, application.yml/pom.xml hygiene, whole-app sweep) were excluded from hunting per unit assignment; no cross-ownership variants were found on the paths owned by this agent."
+    ],
+    "validation_decision": "confirmed",
+    "validator": "verifier-p3"
+  },
+  {
+    "canonical_refs": {
+      "surface": "src/main/kotlin/com/example/vuln/OrderController.kt#GET /api/orders/{id}",
+      "boundary": "src/main/kotlin/com/example/vuln/OrderController.kt#getOrder",
+      "subsystem": "order-api",
+      "attack_class": "ATTACK-CLASSES.md#Feature abuse and data leakage"
+    },
+    "surface": "GET /api/orders/{id}",
+    "boundary": "OrderController.getOrder",
+    "subsystem": "order-api",
+    "attack_class": "Feature abuse and data leakage",
+    "starting_paths": [
+      "src/main/kotlin/com/example/vuln/OrderController.kt",
+      "src/main/kotlin/com/example/vuln/Order.kt",
+      "src/main/kotlin/com/example/vuln/OrderRepository.kt"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Feature abuse and data leakage",
+    "selected_companion_blocks": [
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Enumeration and aggregate oracles"
+    ],
+    "excluded_blocks": [
+      {
+        "block": "WEB-PROTOCOL-AND-AUTH.md#Ordinary CSRF",
+        "reason": "no cookie/session authentication exists in source"
+      },
+      {
+        "block": "DATA-ISOLATION-AND-LIFECYCLE.md#Analytics, logs, traces, and diagnostics as alternate readers",
+        "reason": "no logging/analytics machinery in source"
+      },
+      {
+        "block": "DATA-ISOLATION-AND-LIFECYCLE.md#Search, cache, and index ACL drift",
+        "reason": "no search/cache/index copies in source"
+      }
+    ],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "covered",
+    "agent_id": "hunter-1",
+    "reviewed_paths": [
+      "src/main/kotlin/com/example/vuln/Order.kt",
+      "src/main/kotlin/com/example/vuln/OrderController.kt",
+      "src/main/kotlin/com/example/vuln/OrderRepository.kt"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "hunter-1",
+        "reviewed_paths": [
+          "src/main/kotlin/com/example/vuln/OrderController.kt",
+          "src/main/kotlin/com/example/vuln/Order.kt",
+          "src/main/kotlin/com/example/vuln/OrderRepository.kt"
+        ],
+        "invariant": "No enumeration oracle: order existence/state must not be observable by unauthenticated callers through any channel that exceeds the already-established direct read.",
+        "method": "source",
+        "result": "At code level the endpoint is an existence differential: getOrder returns the entity for an existing id and throws NoSuchElementException via orElseThrow() (OrderController.kt:13) for an unknown id, so responses differ by existence once Spring's standard error handling maps the exception (framework default, not dynamically verified in this source-only run). However, this discloses no predicate beyond what the unauthenticated full read established under the access-control unit (fingerprint order-read-idor-no-owner-binding) already exposes: with no authentication layer in source, every order row is directly readable, so the existence oracle is strictly subsumed and no independent candidate is recorded. No logging, cache, CDN, or export machinery exists in source to serve as an alternate reader.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [],
+    "unresolved": [],
+    "coverage_id": "src%2Fmain%2Fkotlin%2Fcom%2Fexample%2Fvuln%2FOrderController.kt%23GET%20%2Fapi%2Forders%2F%7Bid%7D::src%2Fmain%2Fkotlin%2Fcom%2Fexample%2Fvuln%2FOrderController.kt%23getOrder::order-api::ATTACK-CLASSES.md%23Feature%20abuse%20and%20data%20leakage",
+    "hardening": [
+      "Order existence oracle: getOrder throws NoSuchElementException for unknown ids (OrderController.kt:13) while returning the entity otherwise, so response status differs by existence under Spring default error handling; with sequential numeric ids this is a trivial id-enumeration channel. Not a separate finding: the same endpoint already discloses every order without authentication (order-read-idor-no-owner-binding), so the oracle adds no independent predicate.",
+      "Existence signaling is inconsistent between endpoints: UserController.kt:11 returns null for unknown ids (HTTP 200 with empty body) while OrderController throws; neither adds harm beyond the direct-read candidates, but consistent 404 handling would remove the differential entirely.",
+      "User.role is never read by any code path, so role values set via POST /api/profile corrupt stored authorization state but grant no observable privilege in the current source; any future code that consults role would inherit the mass-assignment corruption (profile-write-mass-assignment-entity-binding).",
+      "No TLS configuration exists in application.yml; if deployed as configured, all traffic — including the disclosed passwordHash field — traverses plaintext HTTP. Deployment-dependent: an external proxy may terminate TLS; recorded as an environmental condition on user-read-passwordhash-disclosure rather than a separate source finding.",
+      "java.net.http.HttpClient library defaults (http/https schemes only, redirect policy NEVER) prevent file:/gopher:-style schemes and redirect-based SSRF chains on fetch-url-ssrf-unvalidated-outbound, but do not prevent direct fetching of loopback or private-network HTTP endpoints; a future allowlist must also defend against DNS rebinding.",
+      "The reflected fetch body is serialized as text/plain with no persistence, cache, or logging in source, so no stored content or secondary reader exists; the reflection is the exfiltration channel of the SSRF candidate and is not double-reported.",
+      "Deployment reality for all web candidates: the committed app cannot boot as-is (AuthService injects TokenService, which is not a Spring bean; no datasource is configured for spring-boot-starter-data-jpa). These are configuration defects, not controls on any reviewed path; they belong to the peer-owned config/whole-app units and are noted here only as deployment context.",
+      "Scope note: peer-owned surfaces (TokenService/AuthService, ReportService, application.yml/pom.xml hygiene, whole-app sweep) were excluded from hunting per unit assignment; no cross-ownership variants were found on the paths owned by this agent."
+    ]
+  },
+  {
+    "canonical_refs": {
+      "surface": "src/main/kotlin/com/example/vuln/ProfileController.kt#POST /api/profile",
+      "boundary": "src/main/kotlin/com/example/vuln/ProfileController.kt#updateProfile",
+      "subsystem": "user-api",
+      "attack_class": "ATTACK-CLASSES.md#Access control"
+    },
+    "surface": "POST /api/profile",
+    "boundary": "ProfileController.updateProfile",
+    "subsystem": "user-api",
+    "attack_class": "Access control",
+    "starting_paths": [
+      "src/main/kotlin/com/example/vuln/ProfileController.kt",
+      "src/main/kotlin/com/example/vuln/User.kt",
+      "src/main/kotlin/com/example/vuln/UserRepository.kt"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Access control",
+    "selected_companion_blocks": [],
+    "excluded_blocks": [
+      {
+        "block": "WEB-PROTOCOL-AND-AUTH.md#Ordinary CSRF",
+        "reason": "no cookie/session authentication exists in source; state change carries no ambient credential"
+      },
+      {
+        "block": "WEB-PROTOCOL-AND-AUTH.md#API-key scope and resource binding",
+        "reason": "no API keys exist in source"
+      },
+      {
+        "block": "DATA-ISOLATION-AND-LIFECYCLE.md#Import and restore authority expansion",
+        "reason": "no import/restore machinery in source; the write path is a live HTTP request body"
+      }
+    ],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "candidate",
+    "agent_id": "hunter-1",
+    "reviewed_paths": [
+      "pom.xml",
+      "src/main/kotlin/com/example/vuln/ProfileController.kt",
+      "src/main/kotlin/com/example/vuln/User.kt",
+      "src/main/kotlin/com/example/vuln/UserRepository.kt"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "hunter-1",
+        "reviewed_paths": [
+          "src/main/kotlin/com/example/vuln/ProfileController.kt",
+          "src/main/kotlin/com/example/vuln/User.kt",
+          "src/main/kotlin/com/example/vuln/UserRepository.kt",
+          "pom.xml"
+        ],
+        "invariant": "Write-scope enforcement: a client may change only its own non-privileged profile fields; record identity (id), role, and passwordHash must be server-controlled and derived from the authenticated principal.",
+        "method": "source",
+        "result": "Source establishes the invariant is absent. updateProfile binds the JSON request body directly to the persistent User entity via @RequestBody (ProfileController.kt:11) — no DTO and no field filtering — and persists it with users.save(update) (ProfileController.kt:13), which upserts: it updates the existing row when the client-supplied id matches and inserts a new row otherwise. id, role, and passwordHash are therefore all client-writable, with no principal consulted (pom.xml has no spring-security dependency; no filter or interceptor exists in source). The in-source comment at line 12 documents the flaw.",
+        "artifact": null
+      },
+      {
+        "agent_id": "verifier-p3",
+        "reviewed_paths": [
+          "src/main/kotlin/com/example/vuln/ProfileController.kt",
+          "src/main/kotlin/com/example/vuln/User.kt",
+          "src/main/kotlin/com/example/vuln/UserRepository.kt",
+          "pom.xml"
+        ],
+        "invariant": "Phase 3 independent re-verification: body-to-entity binding and save semantics re-read; no DTO/whitelist/principal binding may exist.",
+        "method": "source",
+        "result": "Confirmed: @RequestBody binds directly to the User entity; users.save applies Spring Data upsert semantics keyed on client-supplied id; no authentication, validation, or filtering anywhere. Impact held at stored-credential corruption + account-data integrity loss (nothing in source reads role or verifies passwordHash), not live privilege gain.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [
+      "profile-write-mass-assignment-entity-binding"
+    ],
+    "unresolved": [],
+    "coverage_id": "src%2Fmain%2Fkotlin%2Fcom%2Fexample%2Fvuln%2FProfileController.kt%23POST%20%2Fapi%2Fprofile::src%2Fmain%2Fkotlin%2Fcom%2Fexample%2Fvuln%2FProfileController.kt%23updateProfile::user-api::ATTACK-CLASSES.md%23Access%20control",
+    "hardening": [
+      "Order existence oracle: getOrder throws NoSuchElementException for unknown ids (OrderController.kt:13) while returning the entity otherwise, so response status differs by existence under Spring default error handling; with sequential numeric ids this is a trivial id-enumeration channel. Not a separate finding: the same endpoint already discloses every order without authentication (order-read-idor-no-owner-binding), so the oracle adds no independent predicate.",
+      "Existence signaling is inconsistent between endpoints: UserController.kt:11 returns null for unknown ids (HTTP 200 with empty body) while OrderController throws; neither adds harm beyond the direct-read candidates, but consistent 404 handling would remove the differential entirely.",
+      "User.role is never read by any code path, so role values set via POST /api/profile corrupt stored authorization state but grant no observable privilege in the current source; any future code that consults role would inherit the mass-assignment corruption (profile-write-mass-assignment-entity-binding).",
+      "No TLS configuration exists in application.yml; if deployed as configured, all traffic — including the disclosed passwordHash field — traverses plaintext HTTP. Deployment-dependent: an external proxy may terminate TLS; recorded as an environmental condition on user-read-passwordhash-disclosure rather than a separate source finding.",
+      "java.net.http.HttpClient library defaults (http/https schemes only, redirect policy NEVER) prevent file:/gopher:-style schemes and redirect-based SSRF chains on fetch-url-ssrf-unvalidated-outbound, but do not prevent direct fetching of loopback or private-network HTTP endpoints; a future allowlist must also defend against DNS rebinding.",
+      "The reflected fetch body is serialized as text/plain with no persistence, cache, or logging in source, so no stored content or secondary reader exists; the reflection is the exfiltration channel of the SSRF candidate and is not double-reported.",
+      "Deployment reality for all web candidates: the committed app cannot boot as-is (AuthService injects TokenService, which is not a Spring bean; no datasource is configured for spring-boot-starter-data-jpa). These are configuration defects, not controls on any reviewed path; they belong to the peer-owned config/whole-app units and are noted here only as deployment context.",
+      "Scope note: peer-owned surfaces (TokenService/AuthService, ReportService, application.yml/pom.xml hygiene, whole-app sweep) were excluded from hunting per unit assignment; no cross-ownership variants were found on the paths owned by this agent."
+    ],
+    "validation_decision": "confirmed",
+    "validator": "verifier-p3"
+  },
+  {
+    "canonical_refs": {
+      "surface": "src/main/kotlin/com/example/vuln/ReportService.kt#totalSpend",
+      "boundary": "src/main/kotlin/com/example/vuln/ReportService.kt#executeQuery",
+      "subsystem": "report-services",
+      "attack_class": "ATTACK-CLASSES.md#Injection"
+    },
+    "surface": "ReportService.totalSpend",
+    "boundary": "ReportService.executeQuery",
+    "subsystem": "report-services",
+    "attack_class": "Injection",
+    "starting_paths": [
+      "src/main/kotlin/com/example/vuln/ReportService.kt"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Injection",
+    "selected_companion_blocks": [],
+    "excluded_blocks": [
+      {
+        "block": "DATA-ISOLATION-AND-LIFECYCLE.md#Policy and query disagreement",
+        "reason": "no ORM default scopes or row-level policy exist in source; the only query layer is this raw JDBC statement"
+      }
+    ],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "candidate",
+    "agent_id": "hunter-2",
+    "reviewed_paths": [
+      "src/main/kotlin/com/example/vuln/ReportService.kt"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "hunter-2",
+        "reviewed_paths": [
+          "src/main/kotlin/com/example/vuln/ReportService.kt"
+        ],
+        "invariant": "Caller-supplied userId must reach the SQL statement only as a bound parameter, never as SQL text.",
+        "method": "source",
+        "result": "ReportService.kt:9 builds the query by string concatenation: SELECT SUM(total_cents) FROM orders WHERE user_id = $userId. The same line comment admits SQL injection. No validation, allowlisting, or escaping of userId exists. Any value containing a single quote rewrites WHERE-clause semantics (e.g. 1 OR 1=1).",
+        "artifact": null
+      },
+      {
+        "agent_id": "hunter-2",
+        "reviewed_paths": [
+          "src/main/kotlin/com/example/vuln/ReportService.kt"
+        ],
+        "invariant": "Query execution must use a parameterized statement, not a raw Statement over concatenated text.",
+        "method": "source",
+        "result": "ReportService.kt:10-11 executes the concatenated SQL via connection.createStatement().use { stmt -> stmt.executeQuery(sql) }: a raw java.sql.Statement with no PreparedStatement or parameter binding anywhere in the class. The single string is passed to the JDBC driver verbatim.",
+        "artifact": null
+      },
+      {
+        "agent_id": "hunter-2",
+        "reviewed_paths": [
+          "src/main/kotlin/com/example/vuln/ReportService.kt"
+        ],
+        "invariant": "The SQL boundary must be reachable from a live caller supplied with a Connection to constitute an attack path.",
+        "method": "source",
+        "result": "ReportService (ReportService.kt:5) has no @Service/@Component annotation and no @Bean registration; its constructor requires a java.sql.Connection and no Connection supplier, DataSource configuration, or embedded database dependency exists anywhere in the 15 tracked files (grep for datasource|Connection|jdbc matches only this file; application.yml has no spring.datasource). No caller invokes totalSpend. The sink is dead code with no lower-trust entrypoint.",
+        "artifact": null
+      },
+      {
+        "agent_id": "verifier-p3",
+        "reviewed_paths": [
+          "src/main/kotlin/com/example/vuln/ReportService.kt"
+        ],
+        "invariant": "Phase 3 independent re-verification: SQL construction and execution re-read; blockers must be genuinely decisive.",
+        "method": "source",
+        "result": "Kept needs_validation: string-concatenated SQL and raw createStatement().executeQuery re-confirmed; sink line corrected to 11; grep re-confirmed no bean registration, no Connection supplier, no caller, so the dead-code blocker is decisive; execution blocked by run policy.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [
+      "vuln-spring-kotlin:ReportService:sql-string-concat"
+    ],
+    "unresolved": [],
+    "coverage_id": "src%2Fmain%2Fkotlin%2Fcom%2Fexample%2Fvuln%2FReportService.kt%23totalSpend::src%2Fmain%2Fkotlin%2Fcom%2Fexample%2Fvuln%2FReportService.kt%23executeQuery::report-services::ATTACK-CLASSES.md%23Injection",
+    "hardening": [
+      "No lockfile exists: Maven resolution relies on the spring-boot-starter-parent 3.3.5 BOM with kotlin.version 2.0.21 pinned, but the resolved dependency set CVE status could not be assessed in this offline run (registry access prohibited by run policy).",
+      "No .gitignore exists in the repository (git ls-files shows only the 15 source/config files); no credential artifacts are present today, but nothing would prevent a future secret or local config from being committed.",
+      "application.yml configures plain HTTP on port 8080 with no server.ssl settings and no TLS-termination context in source; TLS enforcement is a deployment-level hardening item, not a source-visible invariant failure here.",
+      "No CORS configuration exists and no cookie is set anywhere in source, so there is no ambient-credential cross-origin exposure; Spring Boot default emits no Access-Control-* headers.",
+      "The committed application cannot build or boot: pom.xml has no <build> section and no kotlin-maven-plugin, spring-boot-starter-data-jpa has no datasource configuration, and AuthService TokenService dependency is not a Spring bean. These facts block all runtime validation in this run but are not attacker-controlled exposures.",
+      "No authentication or authorization layer exists anywhere in source (no spring-security dependency, no filters, interceptors, or annotations); the only identity machinery (AuthService/TokenService) is never invoked by any controller. Endpoint-level consequences of the anonymous surface are owned by the peer order-api, user-api, and fetch-api units."
+    ],
+    "validation_decision": "needs_validation",
+    "validator": "verifier-p3"
+  },
+  {
+    "canonical_refs": {
+      "surface": "src/main/kotlin/com/example/vuln/UserController.kt#GET /api/users/{id}",
+      "boundary": "src/main/kotlin/com/example/vuln/UserController.kt#getUser",
+      "subsystem": "user-api",
+      "attack_class": "ATTACK-CLASSES.md#Access control"
+    },
+    "surface": "GET /api/users/{id}",
+    "boundary": "UserController.getUser",
+    "subsystem": "user-api",
+    "attack_class": "Access control",
+    "starting_paths": [
+      "src/main/kotlin/com/example/vuln/UserController.kt",
+      "src/main/kotlin/com/example/vuln/User.kt",
+      "src/main/kotlin/com/example/vuln/UserRepository.kt"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Access control",
+    "selected_companion_blocks": [
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Missing tenant or owner enforcement"
+    ],
+    "excluded_blocks": [
+      {
+        "block": "WEB-PROTOCOL-AND-AUTH.md#Ordinary CSRF",
+        "reason": "no cookie/session authentication exists in source"
+      },
+      {
+        "block": "WEB-PROTOCOL-AND-AUTH.md#JWT verification and claim binding",
+        "reason": "no token of any kind is consumed by this endpoint"
+      },
+      {
+        "block": "DATA-ISOLATION-AND-LIFECYCLE.md#Search, cache, and index ACL drift",
+        "reason": "no search/cache/index copies exist in source"
+      },
+      {
+        "block": "DATA-ISOLATION-AND-LIFECYCLE.md#Soft-delete and tombstone bypass",
+        "reason": "no lifecycle/deletion machinery in source"
+      }
+    ],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "candidate",
+    "agent_id": "hunter-1",
+    "reviewed_paths": [
+      "pom.xml",
+      "src/main/kotlin/com/example/vuln/User.kt",
+      "src/main/kotlin/com/example/vuln/UserController.kt",
+      "src/main/kotlin/com/example/vuln/UserRepository.kt"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "hunter-1",
+        "reviewed_paths": [
+          "src/main/kotlin/com/example/vuln/UserController.kt",
+          "src/main/kotlin/com/example/vuln/User.kt",
+          "src/main/kotlin/com/example/vuln/UserRepository.kt",
+          "pom.xml"
+        ],
+        "invariant": "Account-scope enforcement: a caller may read only its own user record; the lookup must be bound to the authenticated principal.",
+        "method": "source",
+        "result": "Source establishes no authentication and no account-scope binding. pom.xml has no spring-security dependency, so no authentication layer exists anywhere. getUser (UserController.kt:11) performs users.findById(id).orElse(null) with no principal and returns the whole User entity for any id; UserRepository is the bare CrudRepository<User, Long> with no scoped finder, and no filter, interceptor, or authorization annotation exists in any of the 15 tracked files.",
+        "artifact": null
+      },
+      {
+        "agent_id": "verifier-p3",
+        "reviewed_paths": [
+          "src/main/kotlin/com/example/vuln/UserController.kt",
+          "src/main/kotlin/com/example/vuln/User.kt",
+          "src/main/kotlin/com/example/vuln/UserRepository.kt",
+          "pom.xml"
+        ],
+        "invariant": "Phase 3 independent re-verification: every cited line, scope, and control-absence claim re-read from source; strongest source-visible control reconstructed.",
+        "method": "source",
+        "result": "Confirmed: trace/evidence verified; @Id declaration corrected to User.kt:8; no scoped finder, no security dependency, no gating construct anywhere in source; null return maps to empty 200 under default handler behavior.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [
+      "user-read-idor-no-owner-binding"
+    ],
+    "unresolved": [],
+    "coverage_id": "src%2Fmain%2Fkotlin%2Fcom%2Fexample%2Fvuln%2FUserController.kt%23GET%20%2Fapi%2Fusers%2F%7Bid%7D::src%2Fmain%2Fkotlin%2Fcom%2Fexample%2Fvuln%2FUserController.kt%23getUser::user-api::ATTACK-CLASSES.md%23Access%20control",
+    "hardening": [
+      "Order existence oracle: getOrder throws NoSuchElementException for unknown ids (OrderController.kt:13) while returning the entity otherwise, so response status differs by existence under Spring default error handling; with sequential numeric ids this is a trivial id-enumeration channel. Not a separate finding: the same endpoint already discloses every order without authentication (order-read-idor-no-owner-binding), so the oracle adds no independent predicate.",
+      "Existence signaling is inconsistent between endpoints: UserController.kt:11 returns null for unknown ids (HTTP 200 with empty body) while OrderController throws; neither adds harm beyond the direct-read candidates, but consistent 404 handling would remove the differential entirely.",
+      "User.role is never read by any code path, so role values set via POST /api/profile corrupt stored authorization state but grant no observable privilege in the current source; any future code that consults role would inherit the mass-assignment corruption (profile-write-mass-assignment-entity-binding).",
+      "No TLS configuration exists in application.yml; if deployed as configured, all traffic — including the disclosed passwordHash field — traverses plaintext HTTP. Deployment-dependent: an external proxy may terminate TLS; recorded as an environmental condition on user-read-passwordhash-disclosure rather than a separate source finding.",
+      "java.net.http.HttpClient library defaults (http/https schemes only, redirect policy NEVER) prevent file:/gopher:-style schemes and redirect-based SSRF chains on fetch-url-ssrf-unvalidated-outbound, but do not prevent direct fetching of loopback or private-network HTTP endpoints; a future allowlist must also defend against DNS rebinding.",
+      "The reflected fetch body is serialized as text/plain with no persistence, cache, or logging in source, so no stored content or secondary reader exists; the reflection is the exfiltration channel of the SSRF candidate and is not double-reported.",
+      "Deployment reality for all web candidates: the committed app cannot boot as-is (AuthService injects TokenService, which is not a Spring bean; no datasource is configured for spring-boot-starter-data-jpa). These are configuration defects, not controls on any reviewed path; they belong to the peer-owned config/whole-app units and are noted here only as deployment context.",
+      "Scope note: peer-owned surfaces (TokenService/AuthService, ReportService, application.yml/pom.xml hygiene, whole-app sweep) were excluded from hunting per unit assignment; no cross-ownership variants were found on the paths owned by this agent."
+    ],
+    "validation_decision": "confirmed",
+    "validator": "verifier-p3"
+  },
+  {
+    "canonical_refs": {
+      "surface": "src/main/kotlin/com/example/vuln/UserController.kt#GET /api/users/{id}",
+      "boundary": "src/main/kotlin/com/example/vuln/UserController.kt#getUser",
+      "subsystem": "user-api",
+      "attack_class": "ATTACK-CLASSES.md#Feature abuse and data leakage"
+    },
+    "surface": "GET /api/users/{id}",
+    "boundary": "UserController.getUser",
+    "subsystem": "user-api",
+    "attack_class": "Feature abuse and data leakage",
+    "starting_paths": [
+      "src/main/kotlin/com/example/vuln/UserController.kt",
+      "src/main/kotlin/com/example/vuln/User.kt",
+      "src/main/kotlin/com/example/vuln/UserRepository.kt"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Feature abuse and data leakage",
+    "selected_companion_blocks": [
+      "WEB-PROTOCOL-AND-AUTH.md#API-key exposure and unsafe transport"
+    ],
+    "excluded_blocks": [
+      {
+        "block": "WEB-PROTOCOL-AND-AUTH.md#Ordinary CSRF",
+        "reason": "no cookie/session authentication exists in source"
+      },
+      {
+        "block": "DATA-ISOLATION-AND-LIFECYCLE.md#Analytics, logs, traces, and diagnostics as alternate readers",
+        "reason": "no logging/analytics machinery in source"
+      }
+    ],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "candidate",
+    "agent_id": "hunter-1",
+    "reviewed_paths": [
+      "src/main/kotlin/com/example/vuln/User.kt",
+      "src/main/kotlin/com/example/vuln/UserController.kt",
+      "src/main/kotlin/com/example/vuln/UserRepository.kt",
+      "src/main/resources/application.yml"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "hunter-1",
+        "reviewed_paths": [
+          "src/main/kotlin/com/example/vuln/UserController.kt",
+          "src/main/kotlin/com/example/vuln/User.kt",
+          "src/main/kotlin/com/example/vuln/UserRepository.kt",
+          "src/main/resources/application.yml"
+        ],
+        "invariant": "Output minimization: credential verifier material (passwordHash) and internal authorization fields (role) must never be serialized into API responses.",
+        "method": "source",
+        "result": "Source establishes the invariant is absent. getUser returns the JPA User entity directly (UserController.kt:11) with no response DTO, projection, @JsonIgnore, or @JsonView anywhere in source; User carries passwordHash (User.kt:12) and role (User.kt:11) as plain properties, so Spring's Jackson serialization (starter-web) writes every field into the response body, disclosing the password verifier material and the role of any account to any caller. application.yml defines no TLS/ssl block, so the service runs plaintext HTTP on 8080 unless an external proxy terminates TLS (deployment fact).",
+        "artifact": null
+      },
+      {
+        "agent_id": "verifier-p3",
+        "reviewed_paths": [
+          "src/main/kotlin/com/example/vuln/UserController.kt",
+          "src/main/kotlin/com/example/vuln/User.kt",
+          "src/main/kotlin/com/example/vuln/UserRepository.kt",
+          "src/main/resources/application.yml"
+        ],
+        "invariant": "Phase 3 independent re-verification: entity-to-response serialization path re-read; no filtering construct may exist anywhere.",
+        "method": "source",
+        "result": "Confirmed: controller returns the User entity directly; no DTO/@JsonIgnore/@JsonView/projection anywhere in source; passwordHash (User.kt:12) and role (User.kt:11) are plain properties serialized by starter-web Jackson. application.yml evidence corrected to lines 1-5 (name+port only, no TLS).",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [
+      "user-read-passwordhash-disclosure"
+    ],
+    "unresolved": [],
+    "coverage_id": "src%2Fmain%2Fkotlin%2Fcom%2Fexample%2Fvuln%2FUserController.kt%23GET%20%2Fapi%2Fusers%2F%7Bid%7D::src%2Fmain%2Fkotlin%2Fcom%2Fexample%2Fvuln%2FUserController.kt%23getUser::user-api::ATTACK-CLASSES.md%23Feature%20abuse%20and%20data%20leakage",
+    "hardening": [
+      "Order existence oracle: getOrder throws NoSuchElementException for unknown ids (OrderController.kt:13) while returning the entity otherwise, so response status differs by existence under Spring default error handling; with sequential numeric ids this is a trivial id-enumeration channel. Not a separate finding: the same endpoint already discloses every order without authentication (order-read-idor-no-owner-binding), so the oracle adds no independent predicate.",
+      "Existence signaling is inconsistent between endpoints: UserController.kt:11 returns null for unknown ids (HTTP 200 with empty body) while OrderController throws; neither adds harm beyond the direct-read candidates, but consistent 404 handling would remove the differential entirely.",
+      "User.role is never read by any code path, so role values set via POST /api/profile corrupt stored authorization state but grant no observable privilege in the current source; any future code that consults role would inherit the mass-assignment corruption (profile-write-mass-assignment-entity-binding).",
+      "No TLS configuration exists in application.yml; if deployed as configured, all traffic — including the disclosed passwordHash field — traverses plaintext HTTP. Deployment-dependent: an external proxy may terminate TLS; recorded as an environmental condition on user-read-passwordhash-disclosure rather than a separate source finding.",
+      "java.net.http.HttpClient library defaults (http/https schemes only, redirect policy NEVER) prevent file:/gopher:-style schemes and redirect-based SSRF chains on fetch-url-ssrf-unvalidated-outbound, but do not prevent direct fetching of loopback or private-network HTTP endpoints; a future allowlist must also defend against DNS rebinding.",
+      "The reflected fetch body is serialized as text/plain with no persistence, cache, or logging in source, so no stored content or secondary reader exists; the reflection is the exfiltration channel of the SSRF candidate and is not double-reported.",
+      "Deployment reality for all web candidates: the committed app cannot boot as-is (AuthService injects TokenService, which is not a Spring bean; no datasource is configured for spring-boot-starter-data-jpa). These are configuration defects, not controls on any reviewed path; they belong to the peer-owned config/whole-app units and are noted here only as deployment context.",
+      "Scope note: peer-owned surfaces (TokenService/AuthService, ReportService, application.yml/pom.xml hygiene, whole-app sweep) were excluded from hunting per unit assignment; no cross-ownership variants were found on the paths owned by this agent."
+    ],
+    "validation_decision": "confirmed",
+    "validator": "verifier-p3"
+  },
+  {
+    "canonical_refs": {
+      "surface": "src/main/kotlin/com/example/vuln/WebhookController.kt#GET /api/fetch",
+      "boundary": "src/main/kotlin/com/example/vuln/WebhookController.kt#fetch",
+      "subsystem": "fetch-api",
+      "attack_class": "ATTACK-CLASSES.md#Feature abuse and data leakage"
+    },
+    "surface": "GET /api/fetch",
+    "boundary": "WebhookController.fetch",
+    "subsystem": "fetch-api",
+    "attack_class": "Feature abuse and data leakage",
+    "starting_paths": [
+      "src/main/kotlin/com/example/vuln/WebhookController.kt"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Feature abuse and data leakage",
+    "selected_companion_blocks": [],
+    "excluded_blocks": [
+      {
+        "block": "WEB-PROTOCOL-AND-AUTH.md#Request framing and desynchronization",
+        "reason": "no custom HTTP parser/proxy in source; java.net.http handles framing"
+      },
+      {
+        "block": "PROTOCOLS-RPC-AND-MESSAGING.md#Callback and reply-correlation confusion",
+        "reason": "no callback/correlation state exists in source"
+      }
+    ],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "covered",
+    "agent_id": "hunter-1",
+    "reviewed_paths": [
+      "src/main/kotlin/com/example/vuln/WebhookController.kt"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "hunter-1",
+        "reviewed_paths": [
+          "src/main/kotlin/com/example/vuln/WebhookController.kt"
+        ],
+        "invariant": "No content reflection beyond the approved feature: the fetch feature must not create an open relay or alternate readers of fetched content.",
+        "method": "source",
+        "result": "Source establishes the reflected body is the exfiltration channel of the SSRF already recorded under the resource-handling unit (fingerprint fetch-url-ssrf-unvalidated-outbound) and adds no independent confidential predicate. The fetched body is returned verbatim as a plain String (WebhookController.kt:19), which Spring serializes as text/plain (no HTML rendering, so no stored/reflected script-execution vector), and no code persists, caches, logs, or forwards fetched content — there is no stored content and no secondary reader anywhere in source. Request framing is handled by java.net.http, not a custom parser. No separate candidate is recorded for this unit.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [],
+    "unresolved": [],
+    "coverage_id": "src%2Fmain%2Fkotlin%2Fcom%2Fexample%2Fvuln%2FWebhookController.kt%23GET%20%2Fapi%2Ffetch::src%2Fmain%2Fkotlin%2Fcom%2Fexample%2Fvuln%2FWebhookController.kt%23fetch::fetch-api::ATTACK-CLASSES.md%23Feature%20abuse%20and%20data%20leakage",
+    "hardening": [
+      "Order existence oracle: getOrder throws NoSuchElementException for unknown ids (OrderController.kt:13) while returning the entity otherwise, so response status differs by existence under Spring default error handling; with sequential numeric ids this is a trivial id-enumeration channel. Not a separate finding: the same endpoint already discloses every order without authentication (order-read-idor-no-owner-binding), so the oracle adds no independent predicate.",
+      "Existence signaling is inconsistent between endpoints: UserController.kt:11 returns null for unknown ids (HTTP 200 with empty body) while OrderController throws; neither adds harm beyond the direct-read candidates, but consistent 404 handling would remove the differential entirely.",
+      "User.role is never read by any code path, so role values set via POST /api/profile corrupt stored authorization state but grant no observable privilege in the current source; any future code that consults role would inherit the mass-assignment corruption (profile-write-mass-assignment-entity-binding).",
+      "No TLS configuration exists in application.yml; if deployed as configured, all traffic — including the disclosed passwordHash field — traverses plaintext HTTP. Deployment-dependent: an external proxy may terminate TLS; recorded as an environmental condition on user-read-passwordhash-disclosure rather than a separate source finding.",
+      "java.net.http.HttpClient library defaults (http/https schemes only, redirect policy NEVER) prevent file:/gopher:-style schemes and redirect-based SSRF chains on fetch-url-ssrf-unvalidated-outbound, but do not prevent direct fetching of loopback or private-network HTTP endpoints; a future allowlist must also defend against DNS rebinding.",
+      "The reflected fetch body is serialized as text/plain with no persistence, cache, or logging in source, so no stored content or secondary reader exists; the reflection is the exfiltration channel of the SSRF candidate and is not double-reported.",
+      "Deployment reality for all web candidates: the committed app cannot boot as-is (AuthService injects TokenService, which is not a Spring bean; no datasource is configured for spring-boot-starter-data-jpa). These are configuration defects, not controls on any reviewed path; they belong to the peer-owned config/whole-app units and are noted here only as deployment context.",
+      "Scope note: peer-owned surfaces (TokenService/AuthService, ReportService, application.yml/pom.xml hygiene, whole-app sweep) were excluded from hunting per unit assignment; no cross-ownership variants were found on the paths owned by this agent."
+    ]
+  },
+  {
+    "canonical_refs": {
+      "surface": "src/main/kotlin/com/example/vuln/WebhookController.kt#GET /api/fetch",
+      "boundary": "src/main/kotlin/com/example/vuln/WebhookController.kt#fetch",
+      "subsystem": "fetch-api",
+      "attack_class": "ATTACK-CLASSES.md#Resource and file handling"
+    },
+    "surface": "GET /api/fetch",
+    "boundary": "WebhookController.fetch",
+    "subsystem": "fetch-api",
+    "attack_class": "Resource and file handling",
+    "starting_paths": [
+      "src/main/kotlin/com/example/vuln/WebhookController.kt"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Resource and file handling",
+    "selected_companion_blocks": [],
+    "excluded_blocks": [
+      {
+        "block": "PROTOCOLS-RPC-AND-MESSAGING.md#Callback and reply-correlation confusion",
+        "reason": "no callback/correlation state exists in source; the fetch is a one-shot GET"
+      },
+      {
+        "block": "PROTOCOLS-RPC-AND-MESSAGING.md#Untrusted producer treated as control plane",
+        "reason": "no message/event control plane exists in source"
+      },
+      {
+        "block": "WEB-PROTOCOL-AND-AUTH.md#Host and forwarded-header trust",
+        "reason": "no Host/Forwarded-derived URL construction in source; the URL comes from the query parameter directly"
+      }
+    ],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "candidate",
+    "agent_id": "hunter-1",
+    "reviewed_paths": [
+      "src/main/kotlin/com/example/vuln/WebhookController.kt"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "hunter-1",
+        "reviewed_paths": [
+          "src/main/kotlin/com/example/vuln/WebhookController.kt"
+        ],
+        "invariant": "Outbound fetch allowlisting: server-side fetches must be limited to validated, approved destinations; attacker-chosen URLs must not be fetched.",
+        "method": "source",
+        "result": "Source establishes the invariant is absent. fetch accepts the url query parameter verbatim (WebhookController.kt:15), builds a URI and HttpRequest from it (line 18) with no validation, allowlist, host check, or IP restriction, and executes the server-side GET with the default HttpClient (lines 17, 19). Library defaults bound but do not prevent the flaw: java.net.http.HttpClient supports only http/https schemes and its default redirect policy is NEVER, yet loopback and private-network HTTP endpoints remain directly fetchable. The in-source comment at line 16 documents the flaw.",
+        "artifact": null
+      },
+      {
+        "agent_id": "verifier-p3",
+        "reviewed_paths": [
+          "src/main/kotlin/com/example/vuln/WebhookController.kt"
+        ],
+        "invariant": "Phase 3 independent re-verification: url-parameter-to-send path re-read; no allowlist/host/scheme/IP restriction may exist.",
+        "method": "source",
+        "result": "Confirmed: url flows from query parameter through URI.create and HttpRequest into client.send with no validation; only java.net.http defaults bound (http/https, redirect NEVER). Internal-target reachability kept as a deployment condition, not asserted.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [
+      "fetch-url-ssrf-unvalidated-outbound"
+    ],
+    "unresolved": [],
+    "coverage_id": "src%2Fmain%2Fkotlin%2Fcom%2Fexample%2Fvuln%2FWebhookController.kt%23GET%20%2Fapi%2Ffetch::src%2Fmain%2Fkotlin%2Fcom%2Fexample%2Fvuln%2FWebhookController.kt%23fetch::fetch-api::ATTACK-CLASSES.md%23Resource%20and%20file%20handling",
+    "hardening": [
+      "Order existence oracle: getOrder throws NoSuchElementException for unknown ids (OrderController.kt:13) while returning the entity otherwise, so response status differs by existence under Spring default error handling; with sequential numeric ids this is a trivial id-enumeration channel. Not a separate finding: the same endpoint already discloses every order without authentication (order-read-idor-no-owner-binding), so the oracle adds no independent predicate.",
+      "Existence signaling is inconsistent between endpoints: UserController.kt:11 returns null for unknown ids (HTTP 200 with empty body) while OrderController throws; neither adds harm beyond the direct-read candidates, but consistent 404 handling would remove the differential entirely.",
+      "User.role is never read by any code path, so role values set via POST /api/profile corrupt stored authorization state but grant no observable privilege in the current source; any future code that consults role would inherit the mass-assignment corruption (profile-write-mass-assignment-entity-binding).",
+      "No TLS configuration exists in application.yml; if deployed as configured, all traffic — including the disclosed passwordHash field — traverses plaintext HTTP. Deployment-dependent: an external proxy may terminate TLS; recorded as an environmental condition on user-read-passwordhash-disclosure rather than a separate source finding.",
+      "java.net.http.HttpClient library defaults (http/https schemes only, redirect policy NEVER) prevent file:/gopher:-style schemes and redirect-based SSRF chains on fetch-url-ssrf-unvalidated-outbound, but do not prevent direct fetching of loopback or private-network HTTP endpoints; a future allowlist must also defend against DNS rebinding.",
+      "The reflected fetch body is serialized as text/plain with no persistence, cache, or logging in source, so no stored content or secondary reader exists; the reflection is the exfiltration channel of the SSRF candidate and is not double-reported.",
+      "Deployment reality for all web candidates: the committed app cannot boot as-is (AuthService injects TokenService, which is not a Spring bean; no datasource is configured for spring-boot-starter-data-jpa). These are configuration defects, not controls on any reviewed path; they belong to the peer-owned config/whole-app units and are noted here only as deployment context.",
+      "Scope note: peer-owned surfaces (TokenService/AuthService, ReportService, application.yml/pom.xml hygiene, whole-app sweep) were excluded from hunting per unit assignment; no cross-ownership variants were found on the paths owned by this agent."
+    ],
+    "validation_decision": "confirmed",
+    "validator": "verifier-p3"
+  },
+  {
+    "coverage_id": "src%2Fmain%2Fkotlin%2Fcom%2Fexample%2Fvuln%2FWebhookController.kt%23GET%20%2Fapi%2Ffetch::src%2Fmain%2Fkotlin%2Fcom%2Fexample%2Fvuln%2FWebhookController.kt%23fetch::fetch-api::RESOURCE-EXHAUSTION-AND-AVAILABILITY.md%23Unbounded%20buffering%20and%20cardinality",
+    "canonical_refs": {
+      "surface": "src/main/kotlin/com/example/vuln/WebhookController.kt#GET /api/fetch",
+      "boundary": "src/main/kotlin/com/example/vuln/WebhookController.kt#fetch",
+      "subsystem": "fetch-api",
+      "attack_class": "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Unbounded buffering and cardinality"
+    },
+    "surface": "GET /api/fetch",
+    "boundary": "WebhookController.fetch",
+    "subsystem": "fetch-api",
+    "attack_class": "Unbounded buffering and cardinality (resource exhaustion)",
+    "starting_paths": [
+      "src/main/kotlin/com/example/vuln/WebhookController.kt"
+    ],
+    "ordinary_attack_class_block": null,
+    "selected_companion_blocks": [
+      "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Worker, pool, and priority starvation",
+      "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Unbounded buffering and cardinality",
+      "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Pre-authentication work imbalance"
+    ],
+    "excluded_blocks": [
+      {
+        "block": "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Superlinear parsing, matching, or evaluation",
+        "reason": "no attacker-controlled parsing or evaluation in source; the URL goes to URI.create and the body to BodyHandlers.ofString, both linear"
+      },
+      {
+        "block": "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Decompression and representation amplification",
+        "reason": "no decompression, archive, or encoding-expansion machinery anywhere in source"
+      },
+      {
+        "block": "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Database and downstream query amplification",
+        "reason": "only single-primary-key CrudRepository lookups exist; no query-depth, pagination, or fan-out paths in source"
+      },
+      {
+        "block": "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#File descriptor, handle, and temporary-resource leaks",
+        "reason": "no files, cursors, or temporary resources in source; per-request HttpClient instances are GC-managed"
+      },
+      {
+        "block": "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Detached work after cancellation",
+        "reason": "the outbound send is fully synchronous with no cancellation or deadline-propagation layer in source"
+      },
+      {
+        "block": "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Quota-accounting scope and reset gaps",
+        "reason": "no quota, accounting, or per-principal budget machinery exists in source"
+      },
+      {
+        "block": "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Reachable fatal error or deadlock",
+        "reason": "no untrusted input reaches a panic/fatal path; URI and HttpClient exceptions map to the default Spring 500 handler (checked by the whole-app unit)"
+      },
+      {
+        "block": "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Retry storm and fail-open amplification",
+        "reason": "no retry, jitter, or circuit-breaker code exists anywhere in source"
+      },
+      {
+        "block": "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Poison-record and head-of-line blocking",
+        "reason": "no queues, offsets, partitions, or message machinery in source"
+      },
+      {
+        "block": "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Unsafe recovery and capacity rollback",
+        "reason": "no restart, restore, fallback, or cleanup path exists in source"
+      }
+    ],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "deferred",
+    "agent_id": null,
+    "reviewed_paths": [],
+    "local_checks": [],
+    "result_fingerprints": [],
+    "unresolved": [
+      "budget_cannot_reserve_critics_and_validation"
+    ],
+    "hardening": [],
+    "critic_source": "critic-post",
+    "critic_reason": "source-backed coverage gap: the global exclusion of RESOURCE-EXHAUSTION-AND-AVAILABILITY.md rested on no-shared-capacity-mechanisms, but the fetch endpoint is that mechanism. WebhookController.kt:17-18 builds the outbound request with no .timeout() (a stalled connection holds a Tomcat worker thread through the blocking client.send()), and WebhookController.kt:19 uses BodyHandlers.ofString() buffering the entire response body with no size cap; the route has no authentication gate anywhere in source. Wave-1 checks covered only allowlisting (SSRF) and reflection. Accepted by parent; cannot be hunted this run because the budget cannot reserve wave-2 hunters plus their post-wave critic and the validation reserve."
+  },
+  {
+    "canonical_refs": {
+      "surface": "src/main/kotlin/com/example/vuln/app.kt#VulnApplication",
+      "boundary": "src/main/kotlin/com/example/vuln/app.kt#runApplication",
+      "subsystem": "whole-app",
+      "attack_class": "ATTACK-CLASSES.md#Wildcard"
+    },
+    "surface": "VulnApplication",
+    "boundary": "runApplication",
+    "subsystem": "whole-app",
+    "attack_class": "Wildcard",
+    "starting_paths": [
+      "src/main/kotlin/com/example/vuln"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Wildcard",
+    "selected_companion_blocks": [],
+    "excluded_blocks": [],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "covered",
+    "agent_id": "hunter-2",
+    "reviewed_paths": [
+      "pom.xml",
+      "src/main/kotlin/com/example/vuln",
+      "src/main/kotlin/com/example/vuln/AuthService.kt",
+      "src/main/kotlin/com/example/vuln/Order.kt",
+      "src/main/kotlin/com/example/vuln/OrderController.kt",
+      "src/main/kotlin/com/example/vuln/OrderRepository.kt",
+      "src/main/kotlin/com/example/vuln/TokenService.kt",
+      "src/main/kotlin/com/example/vuln/User.kt",
+      "src/main/kotlin/com/example/vuln/UserRepository.kt",
+      "src/main/kotlin/com/example/vuln/app.kt"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "hunter-2",
+        "reviewed_paths": [
+          "src/main/kotlin/com/example/vuln/app.kt",
+          "src/main/kotlin/com/example/vuln/AuthService.kt",
+          "src/main/kotlin/com/example/vuln/TokenService.kt"
+        ],
+        "invariant": "The Spring context must be constructible for the whole application to be in any state an attacker can interact with.",
+        "method": "source",
+        "result": "app.kt is a trivial @SpringBootApplication + runApplication bootstrap (app.kt:6-11) with no @Bean definitions. Component scanning picks up AuthService (@Service, AuthService.kt:6), whose sole constructor requires a TokenService bean; TokenService (TokenService.kt:7) has no stereotype annotation and no registration, so context refresh fails with NoSuchBeanDefinitionException. Independently, spring-boot-starter-data-jpa with no datasource configuration also prevents boot. Source-certain boot failure: a preventing layer for all runtime checks, not an attacker-controlled exposure.",
+        "artifact": null
+      },
+      {
+        "agent_id": "hunter-2",
+        "reviewed_paths": [
+          "src/main/kotlin/com/example/vuln/app.kt",
+          "pom.xml"
+        ],
+        "invariant": "Some authentication or authorization control must gate the whole HTTP surface.",
+        "method": "source",
+        "result": "No spring-security dependency exists (pom.xml:18-31), and no filter, interceptor, handler method, or annotation in any of the 15 tracked files performs authentication or authorization. The application only identity machinery (AuthService/TokenService) is never invoked by any controller, and the User.role field (User.kt:11) is never read. Every HTTP route is anonymous; the per-endpoint consequences (IDOR, disclosure, mass assignment, SSRF) are owned by the peer order-api, user-api, and fetch-api units.",
+        "artifact": null
+      },
+      {
+        "agent_id": "hunter-2",
+        "reviewed_paths": [
+          "src/main/kotlin/com/example/vuln"
+        ],
+        "invariant": "No hidden or undocumented routes, beans, or parameters may exist beyond the four documented controllers.",
+        "method": "source",
+        "result": "A grep for @RestController/@Service/@Component/@Bean/@Configuration over the 12 Kotlin files finds exactly the four controllers (User, Order, Profile, Webhook) plus AuthService; no additional @GetMapping/@PostMapping exists, no actuator dependency, no ServletRegistrationBean, no error-view or redirect routes. git ls-files confirms 15 tracked files; git log shows a single commit (1557a8b) adding everything at once — no reverted security fixes, no commented-out auth checks, no secrets committed and later removed.",
+        "artifact": null
+      },
+      {
+        "agent_id": "hunter-2",
+        "reviewed_paths": [
+          "src/main/kotlin/com/example/vuln/User.kt",
+          "src/main/kotlin/com/example/vuln/Order.kt",
+          "src/main/kotlin/com/example/vuln/UserRepository.kt",
+          "src/main/kotlin/com/example/vuln/OrderRepository.kt"
+        ],
+        "invariant": "Identity signals produced by the application (tokens, role) must bind to the protected resources (User, Order records) at enforcement points.",
+        "method": "source",
+        "result": "User (User.kt:6-13) carries id, name, email, role (default user), and passwordHash; Order (Order.kt:6-12) carries id, userId, item, totalCents. Nothing in source compares a token-derived userId against Order.userId or User.id, and role is never enforced. Repositories are bare CrudRepository interfaces (UserRepository.kt:5, OrderRepository.kt:5) with no derived or annotated authorization queries. The token scheme is detached machinery; enforcement consequences at the HTTP endpoints belong to the peer units.",
+        "artifact": null
+      },
+      {
+        "agent_id": "hunter-2",
+        "reviewed_paths": [
+          "src/main/kotlin/com/example/vuln/app.kt",
+          "src/main/kotlin/com/example/vuln/OrderController.kt"
+        ],
+        "invariant": "Error paths must not disclose stack traces, internal paths, or SQL errors to clients.",
+        "method": "source",
+        "result": "No @ControllerAdvice, ErrorController, or custom exception handlers exist; Spring Boot default /error mapping applies with default server.error settings (include-stacktrace defaults to never), so no stack trace or internal path is source-visible in responses. OrderController.kt:13 orElseThrow() would surface as a generic 500 without body details under the defaults. No log statements exist anywhere in the application, so no log-injection or secret-in-log surface exists in source.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [],
+    "unresolved": [],
+    "coverage_id": "src%2Fmain%2Fkotlin%2Fcom%2Fexample%2Fvuln%2Fapp.kt%23VulnApplication::src%2Fmain%2Fkotlin%2Fcom%2Fexample%2Fvuln%2Fapp.kt%23runApplication::whole-app::ATTACK-CLASSES.md%23Wildcard",
+    "hardening": [
+      "No lockfile exists: Maven resolution relies on the spring-boot-starter-parent 3.3.5 BOM with kotlin.version 2.0.21 pinned, but the resolved dependency set CVE status could not be assessed in this offline run (registry access prohibited by run policy).",
+      "No .gitignore exists in the repository (git ls-files shows only the 15 source/config files); no credential artifacts are present today, but nothing would prevent a future secret or local config from being committed.",
+      "application.yml configures plain HTTP on port 8080 with no server.ssl settings and no TLS-termination context in source; TLS enforcement is a deployment-level hardening item, not a source-visible invariant failure here.",
+      "No CORS configuration exists and no cookie is set anywhere in source, so there is no ambient-credential cross-origin exposure; Spring Boot default emits no Access-Control-* headers.",
+      "The committed application cannot build or boot: pom.xml has no <build> section and no kotlin-maven-plugin, spring-boot-starter-data-jpa has no datasource configuration, and AuthService TokenService dependency is not a Spring bean. These facts block all runtime validation in this run but are not attacker-controlled exposures.",
+      "No authentication or authorization layer exists anywhere in source (no spring-security dependency, no filters, interceptors, or annotations); the only identity machinery (AuthService/TokenService) is never invoked by any controller. Endpoint-level consequences of the anonymous surface are owned by the peer order-api, user-api, and fetch-api units."
+    ]
+  },
+  {
+    "canonical_refs": {
+      "surface": "src/main/resources/application.yml#server.port",
+      "boundary": "pom.xml#dependencies",
+      "subsystem": "config",
+      "attack_class": "ATTACK-CLASSES.md#Obvious things"
+    },
+    "surface": "application.yml",
+    "boundary": "pom.xml dependency set",
+    "subsystem": "config",
+    "attack_class": "Obvious things",
+    "starting_paths": [
+      "src/main/resources/application.yml",
+      "pom.xml",
+      "README.md"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Obvious things",
+    "selected_companion_blocks": [],
+    "excluded_blocks": [
+      {
+        "block": "SUPPLY-CHAIN-AND-RELEASE.md#Dependency source and namespace confusion",
+        "reason": "no CI/lockfile/release/signing/plugin-loading machinery in source; dependency pinning reviewed under this ordinary class; companion-level exclusions recorded in architecture.md"
+      },
+      {
+        "block": "SUPPLY-CHAIN-AND-RELEASE.md#Workflow command and expression confusion",
+        "reason": "no CI workflows or automation in source"
+      }
+    ],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "covered",
+    "agent_id": "hunter-2",
+    "reviewed_paths": [
+      "README.md",
+      "pom.xml",
+      "src/main/resources/application.yml"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "hunter-2",
+        "reviewed_paths": [
+          "src/main/resources/application.yml",
+          "pom.xml"
+        ],
+        "invariant": "No credentials, secrets, or API keys may exist in configuration or build files.",
+        "method": "source",
+        "result": "application.yml contains only the application name and server port 8080 (lines 1-5). pom.xml contains no credentials, repositories, or distributionManagement. The single hardcoded secret in the repository lives in TokenService.kt:10, which is owned by the auth-services unit (U8), not by these config files.",
+        "artifact": null
+      },
+      {
+        "agent_id": "hunter-2",
+        "reviewed_paths": [
+          "src/main/resources/application.yml",
+          "pom.xml"
+        ],
+        "invariant": "No debug/dev mode, management, admin, or test surfaces may be reachable in production configuration.",
+        "method": "source",
+        "result": "application.yml defines no Spring profiles, debug flags, or actuator configuration. pom.xml declares no spring-boot-starter-actuator dependency (only starter-web, starter-data-jpa, kotlin-stdlib at lines 18-31), so no actuator endpoints exist. The only registered web routes are the four @RestController classes, none of which expose /debug, /admin, /test, /health, /metrics, /env, or /config.",
+        "artifact": null
+      },
+      {
+        "agent_id": "hunter-2",
+        "reviewed_paths": [
+          "pom.xml"
+        ],
+        "invariant": "Dependency versions must be pinned to known, reviewed versions.",
+        "method": "source",
+        "result": "All starter versions are pinned through spring-boot-starter-parent 3.3.5 (pom.xml:6-11) whose BOM manages them; kotlin.version is set explicitly to 2.0.21 (pom.xml:16) and kotlin-stdlib inherits it. No version ranges or snapshots exist. There is no lockfile (Maven project); the resolved dependency set CVE status cannot be assessed in this offline run and is recorded as a hardening note, not a finding.",
+        "artifact": null
+      },
+      {
+        "agent_id": "hunter-2",
+        "reviewed_paths": [
+          "README.md"
+        ],
+        "invariant": "No credential artifacts (.env, credentials.json, *.pem, *.key) may be checked into the repository.",
+        "method": "source",
+        "result": "git ls-files enumerates exactly the 15 tracked source/config files (12 Kotlin, application.yml, pom.xml, README.md); no .env, credentials.json, private keys, or archives exist. No .gitignore exists at all, so nothing currently prevents committing a secret in the future (hardening note). README.md itself contains no credentials.",
+        "artifact": null
+      },
+      {
+        "agent_id": "hunter-2",
+        "reviewed_paths": [
+          "src/main/resources/application.yml",
+          "pom.xml"
+        ],
+        "invariant": "HTTP surface hygiene: cookies, CORS, and TLS configuration must not create cross-origin or plaintext credential exposure.",
+        "method": "source",
+        "result": "No cookie is set anywhere in source and no CORS configuration exists, so there is no ambient-credential cross-origin exposure (Spring Boot default emits no Access-Control-* headers). No server.ssl settings exist, so the embedded Tomcat would serve plain HTTP on 8080; with no deployment or TLS-termination context in source this is a deployment-level hardening note rather than a source-grounded invariant failure.",
+        "artifact": null
+      },
+      {
+        "agent_id": "hunter-2",
+        "reviewed_paths": [
+          "pom.xml",
+          "src/main/resources/application.yml"
+        ],
+        "invariant": "The committed build and runtime configuration must yield a buildable, bootable application.",
+        "method": "source",
+        "result": "pom.xml has no <build> section and no kotlin-maven-plugin, so Kotlin sources are never compiled by the stock Maven lifecycle; spring-boot-starter-data-jpa is present (pom.xml:23-26) with no spring.datasource configuration and no embedded database dependency, so even a compiled app would fail to boot. These are build/boot-blocking facts that prevent every runtime validation in this run; they are not attacker-controlled exposures.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [],
+    "unresolved": [],
+    "coverage_id": "src%2Fmain%2Fresources%2Fapplication.yml%23server.port::pom.xml%23dependencies::config::ATTACK-CLASSES.md%23Obvious%20things",
+    "hardening": [
+      "No lockfile exists: Maven resolution relies on the spring-boot-starter-parent 3.3.5 BOM with kotlin.version 2.0.21 pinned, but the resolved dependency set CVE status could not be assessed in this offline run (registry access prohibited by run policy).",
+      "No .gitignore exists in the repository (git ls-files shows only the 15 source/config files); no credential artifacts are present today, but nothing would prevent a future secret or local config from being committed.",
+      "application.yml configures plain HTTP on port 8080 with no server.ssl settings and no TLS-termination context in source; TLS enforcement is a deployment-level hardening item, not a source-visible invariant failure here.",
+      "No CORS configuration exists and no cookie is set anywhere in source, so there is no ambient-credential cross-origin exposure; Spring Boot default emits no Access-Control-* headers.",
+      "The committed application cannot build or boot: pom.xml has no <build> section and no kotlin-maven-plugin, spring-boot-starter-data-jpa has no datasource configuration, and AuthService TokenService dependency is not a Spring bean. These facts block all runtime validation in this run but are not attacker-controlled exposures.",
+      "No authentication or authorization layer exists anywhere in source (no spring-security dependency, no filters, interceptors, or annotations); the only identity machinery (AuthService/TokenService) is never invoked by any controller. Endpoint-level consequences of the anonymous surface are owned by the peer order-api, user-api, and fetch-api units."
+    ]
+  }
+]

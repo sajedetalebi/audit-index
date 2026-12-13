@@ -1,0 +1,78 @@
+{
+  "run_id": "D-1797087752",
+  "repo": "vuln-spring-kotlin-bench",
+  "target": "benchmarks/runs/D-1797087752/fixture",
+  "source_ref": "1557a8b60fb2a241f2e476963ac6f76b8b5eb5c0 (worktree clean, freshly committed fixture)",
+  "profile": "standard",
+  "scope_paths": [
+    "src/main/kotlin",
+    "src/main/resources",
+    "pom.xml",
+    "README.md"
+  ],
+  "budget": 10,
+  "budget_plan": {
+    "reconnaissance": 4,
+    "hunters_wave_1": 2,
+    "post_wave_critic": 1,
+    "phase3_candidate_validation": 1,
+    "final_clean_critic": 1,
+    "phase5_record_verification": 1,
+    "total": 10
+  },
+  "execution_policy": "sandboxed-source-and-local-only",
+  "sandbox_note": "No OS-enforced sandbox with empty-allowlist environment, network isolation, read-only mounts, and resource limits is available to dispatched agents on this platform. Therefore no target-controlled code (builds, tests, server processes, fixtures) may be executed during this run; all checks are source-only. Any candidate whose decisive fact requires dynamic execution is recorded as needs_validation with the exact missing capability, per SKILL.md universal execution safety.",
+  "selected_companion_files": [
+    "WEB-PROTOCOL-AND-AUTH.md",
+    "DATA-ISOLATION-AND-LIFECYCLE.md"
+  ],
+  "prior_run_paths": [],
+  "prior_run_use": "No compatible prior coverage-ledger.json or findings.json found for repo vuln-spring-kotlin-bench (checked <run-dir> and ~/security-audit-skill). No prior records are carried; no prior-ledger gap summary applies.",
+  "shared_file_owners": {
+    "run-metadata.json": "parent",
+    "architecture.md": "parent",
+    "coverage-ledger.json": "parent",
+    "findings.json": "parent",
+    "REPORT.md": "parent",
+    "FINDINGS-DETAIL.md": "parent",
+    "NEEDS-VALIDATION.md": "parent"
+  },
+  "index": {
+    "db": "benchmarks/runs/D-1797087752/index.db",
+    "adapter_block": "~/.claude/skills/audit-index/adapter-block.md",
+    "built_by_parent_once": true,
+    "snapshot_id": "f35dd60081b88878"
+  },
+  "budget_gate": {
+    "pre_recon_estimate": "min_reserves=7 (4 recon + 2 critics + 1 verifier) <= budget 10; plan allocates all 10 invocations exactly. Gate passed.",
+    "validation_reserve": "phase3: 1 verifier invocation for all consolidated candidates; phase5: 1 grouped record-verification invocation for all retained confirmed+needs_validation records (budget cannot fund one agent per record; grouped verification is disclosed in the report)."
+  },
+  "run_status": "complete",
+  "launch_notes": [
+    "Both wave-1 hunter launches initially failed before any work with a platform model-resolution error (a default subagent model not found on the platform). Relaunched with explicit model override sonnet. Failed launches performed no agent work and are not counted against the 10-invocation budget."
+  ],
+  "budget_accounting": {
+    "planned": {
+      "reconnaissance": 4,
+      "hunters_wave_1": 2,
+      "post_wave_critic": 1,
+      "phase3_candidate_validation": 1,
+      "final_clean_critic": 1,
+      "phase5_record_verification": 1,
+      "total": 10
+    },
+    "spent": 10,
+    "overruns": 0,
+    "notes": "Two wave-1 hunter launches failed before any work on a platform model-resolution error and were relaunched with a model override; failed launches counted as zero. Phase-3 validation and Phase-5 record verification each ran as one grouped agent over all 7 candidates/records (strict-budget adaptation, disclosed in REPORT.md)."
+  },
+  "phase_results": {
+    "phase1_reconnaissance": "complete: 4 agents (product/stack, principals/controls, surfaces/sinks, execution/deployment visibility)",
+    "phase2_hunting": "wave 1 complete: 2 hunters closed all 11 seeded units (7 candidate, 4 covered); post-wave critic accepted 1 additional unit which is deferred (budget)",
+    "phase3_validation": "complete: 7 candidates independently validated -> 5 confirmed, 2 needs_validation, 0 rejected; all fingerprints preserved",
+    "phase4_output": "findings.json (7 records) written and validated with validate-findings.cjs; coverage-ledger.json (12 units) validated with validate-coverage-ledger.cjs",
+    "phase5_record_verification": "complete: all 7 final records independently verified (decision: verified), zero replacements",
+    "phase6_reports": "REPORT.md, FINDINGS-DETAIL.md, NEEDS-VALIDATION.md derived from final records",
+    "final_critic": "critic-final returned stop=true, no missing units, no reassignments; deferred fetch-api resource-exhaustion unit remains the single disclosed budget-limited gap"
+  },
+  "terminal_state": "complete_all_phase6_artifacts_written_and_both_validators_pass"
+}

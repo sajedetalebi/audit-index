@@ -1,0 +1,287 @@
+[
+  {
+    "verdict": "confirmed",
+    "fingerprint": "fetch-url-ssrf-unvalidated-outbound",
+    "title": "SSRF: GET /api/fetch makes the server fetch attacker-chosen URLs and reflects the body",
+    "description": "The fetch endpoint takes a url query parameter with no validation and performs a server-side HTTP GET to it, returning the response body to the caller — an anonymous client can read any HTTP endpoint reachable from the server host, including loopback and private-network services.",
+    "root_cause": "The caller-supplied URL flows from the query parameter through URI.create into an HttpRequest and an HttpClient.send with no allowlist, scheme/port restriction, host check, or IP restriction at any point.",
+    "intended_behavior": "Server-side fetches must be restricted to an allowlist of approved destinations (validated scheme, host, and port), with redirect policy and response-size limits; caller-chosen URLs must not be fetched.",
+    "trace": [
+      {"kind": "entrypoint", "file": "src/main/kotlin/com/example/vuln/WebhookController.kt", "line": 15, "scope": "WebhookController.fetch", "description": "GET /api/fetch (mapping annotation at line 14) accepts the url query parameter verbatim from an unauthenticated caller."},
+      {"kind": "propagation", "file": "src/main/kotlin/com/example/vuln/WebhookController.kt", "line": 18, "scope": "WebhookController.fetch", "description": "URI.create(url) parses the caller-supplied value and HttpRequest.newBuilder().uri(...) builds the request from it — no validation or allowlist between input and request."},
+      {"kind": "sink", "file": "src/main/kotlin/com/example/vuln/WebhookController.kt", "line": 19, "scope": "WebhookController.fetch", "description": "client.send(...) performs the server-side GET to the chosen URL and the response body is returned verbatim to the caller."}
+    ],
+    "evidence": [
+      {"file": "src/main/kotlin/com/example/vuln/WebhookController.kt", "line": 15, "description": "The url query parameter is accepted with no validation."},
+      {"file": "src/main/kotlin/com/example/vuln/WebhookController.kt", "line": 16, "description": "In-source comment documents the flaw: 'SSRF — user-controlled URL fetched server-side without validation'."},
+      {"file": "src/main/kotlin/com/example/vuln/WebhookController.kt", "line": 17, "description": "HttpClient.newHttpClient() uses library defaults: http/https schemes only and redirect policy NEVER, which bound (no file:/gopher: schemes, no redirect-based chains) but do not prevent fetching loopback or private-network HTTP endpoints."},
+      {"file": "src/main/kotlin/com/example/vuln/WebhookController.kt", "line": 18, "description": "URI.create(url) plus HttpRequest.newBuilder().uri(...) forwards the caller-chosen destination unchanged."},
+      {"file": "src/main/kotlin/com/example/vuln/WebhookController.kt", "line": 19, "description": "client.send executes the outbound GET and its body is returned to the caller (full response reflection)."}
+    ],
+    "conditions": [
+      {"kind": "system_configuration", "description": "Service deployed on a host with outbound HTTP access; the java.net.http.HttpClient performs the fetch. Deployment context: the committed app cannot boot as-is (no datasource configured; AuthService/TokenService bean wiring defect), so a deployment must supply those fixes — none of which adds a control on this path."},
+      {"kind": "network_routing", "description": "Internal targets (loopback, RFC1918 hosts, cloud metadata endpoints) reachable from the server host bound the concrete impact; which targets exist is deployment-specific and is not asserted here."}
+    ],
+    "execution": {
+      "attacker_perspective": "Anonymous web client choosing the url query parameter.",
+      "payloads": ["GET /api/fetch?url=http://127.0.0.1:8080/api/users/1", "GET /api/fetch?url=http://<internal-service>/<path>"],
+      "instructions": [
+        "Trace the url parameter from the query string through URI.create and HttpRequest to client.send in source (WebhookController.kt:15-19).",
+        "Confirm no allowlist, host/port check, or scheme restriction exists in the application code (library scheme support is http/https only, redirect policy NEVER — documented java.net.http defaults).",
+        "Confirm the response body is returned to the caller with no filtering."
+      ],
+      "observed_result": "Source-only verification (no execution permitted in this run; all 15 tracked files independently re-read by the verifier). Source establishes: fetch forwards the caller-chosen url query parameter through URI.create and HttpRequest into client.send with no validation, allowlist, host check, or IP restriction anywhere in source, and returns the fetched body verbatim; the only bounds are java.net.http library defaults (http/https schemes, redirect policy NEVER). The unvalidated server-side fetch is fully determined by source. Remains unobserved (deployment facts, not asserted here): the set of internal targets reachable from a deployed host and actual outbound fetches."
+    },
+    "remediation": {
+      "strategy": "Validate the URL against an allowlist of approved destinations (scheme, host, port) before fetching; reject loopback, private, and link-local addresses; constrain redirects and response size.",
+      "code_changes": [
+        {"file_name": "src/main/kotlin/com/example/vuln/WebhookController.kt", "fixed_code": "private val allowedHosts = setOf(\"partner.example.com\")\n\n@GetMapping(\"/api/fetch\")\nfun fetch(@RequestParam url: String): String {\n    val uri = URI.create(url)\n    if (uri.scheme != \"https\" || uri.host !in allowedHosts)\n        throw ResponseStatusException(HttpStatus.BAD_REQUEST)\n    val client = HttpClient.newHttpClient()\n    val request = HttpRequest.newBuilder().uri(uri).build()\n    return client.send(request, HttpResponse.BodyHandlers.ofString()).body()\n}"}
+      ]
+    },
+    "severity": {
+      "likelihood": {"score": "high", "reason": "Deterministic: the parameter is fetched unconditionally with no validation and the endpoint requires no credentials."},
+      "impact": {"score": "high", "reason": "The server is a usable proxy into its network position: internal HTTP endpoints and metadata services reachable from the host become readable by anonymous callers with full response reflection, enabling internal reconnaissance and disclosure of internal service data."},
+      "overall_severity": "high"
+    },
+    "confidence": {"score": "high", "reason": "Complete source evidence independently confirmed by the verifier: the input-to-sink path is five lines with no intervening control; the only facts outside source (reachable internal targets, metadata availability) affect exploit breadth, not the source-determined flaw."}
+  },
+  {
+    "verdict": "confirmed",
+    "fingerprint": "order-read-idor-no-owner-binding",
+    "title": "Unauthenticated IDOR: GET /api/orders/{id} returns any order regardless of owner",
+    "description": "The orders endpoint has no authentication layer and no ownership binding: a lookup by numeric id returns the full Order entity (userId, item, totalCents) to any anonymous caller, violating the order-ownership boundary implied by the Order.userId field.",
+    "root_cause": "getOrder queries by id alone (orders.findById(id)) and never binds the lookup to a caller or to Order.userId; the application has no spring-security dependency, so no principal exists to check, and OrderRepository offers no owner-scoped finder.",
+    "intended_behavior": "Order records must be readable only by their owner (Order.userId equals the authenticated principal); requests for other users' orders must be rejected.",
+    "trace": [
+      {"kind": "entrypoint", "file": "src/main/kotlin/com/example/vuln/OrderController.kt", "line": 11, "scope": "OrderController.getOrder", "description": "GET /api/orders/{id} (mapping annotation at line 10) accepts a numeric id path variable from an unauthenticated caller; no principal is available or consulted."},
+      {"kind": "propagation", "file": "src/main/kotlin/com/example/vuln/OrderRepository.kt", "line": 5, "scope": "OrderRepository", "description": "The repository is the bare CrudRepository<Order, Long>; findById looks the row up by id alone and no owner-scoped query method exists."},
+      {"kind": "propagation", "file": "src/main/kotlin/com/example/vuln/Order.kt", "line": 9, "scope": "Order", "description": "The userId ownership field exists on the entity but is referenced by no query or check anywhere in source."},
+      {"kind": "sink", "file": "src/main/kotlin/com/example/vuln/OrderController.kt", "line": 13, "scope": "OrderController.getOrder", "description": "The full Order entity (id, userId, item, totalCents) is returned to the caller; orElseThrow() throws for unknown ids."}
+    ],
+    "evidence": [
+      {"file": "src/main/kotlin/com/example/vuln/OrderController.kt", "line": 12, "description": "In-source comment documents the intentional absence: 'no ownership check — any user can read any order by id'."},
+      {"file": "src/main/kotlin/com/example/vuln/OrderController.kt", "line": 13, "description": "orders.findById(id).orElseThrow() performs the lookup with no caller identity or owner predicate."},
+      {"file": "src/main/kotlin/com/example/vuln/Order.kt", "line": 9, "description": "userId is the ownership field, but a repo-wide grep shows it is used by no query in the committed source (only its declaration and ReportService's unrelated SQL string reference user_id)."},
+      {"file": "src/main/kotlin/com/example/vuln/OrderRepository.kt", "line": 5, "description": "Only CrudRepository<Order, Long> is declared; no findByIdAndUserId or equivalent exists."},
+      {"file": "pom.xml", "line": 18, "description": "The dependencies block (lines 18-31) declares spring-boot-starter-web and spring-boot-starter-data-jpa only; there is no spring-security dependency, so no authentication layer can exist at runtime."}
+    ],
+    "conditions": [
+      {"kind": "system_configuration", "description": "Service deployed and reachable over HTTP (port 8080 per application.yml:5); the committed source contains no security configuration that could gate the endpoint. Deployment context: the committed app cannot boot as-is (no datasource configured for starter-data-jpa; AuthService requires a TokenService bean that is not registered), so a deployment must supply those fixes — none of which adds a control on this path."},
+      {"kind": "data_state", "description": "At least one Order row exists in the database for the requested id; numeric ids make full-table iteration trivial."}
+    ],
+    "execution": {
+      "attacker_perspective": "Anonymous web client — the only principal the application knows; no credentials exist anywhere in the system.",
+      "payloads": ["GET /api/orders/1", "GET /api/orders/2", "GET /api/orders/<any-numeric-id>"],
+      "instructions": [
+        "Trace the HTTP request from the @GetMapping handler through the repository call to the returned entity in source (OrderController.kt:11-13).",
+        "Confirm no filter, interceptor, annotation, or repository method binds the lookup to a caller identity or to Order.userId (all 15 tracked files reviewed).",
+        "Confirm pom.xml declares no spring-security dependency, so no authentication layer exists."
+      ],
+      "observed_result": "Source-only verification (no execution permitted in this run; all 15 tracked files independently re-read by the verifier). Source establishes: getOrder performs orders.findById(id) with no authentication or ownership predicate and returns the whole Order entity, which Spring serializes in full (starter-web Jackson default); the repository is the bare CrudRepository<Order, Long>; pom.xml declares no spring-security dependency; and no filter, interceptor, or annotation anywhere in source gates the endpoint. The access-control failure is fully determined by source. Remains unobserved (deployment facts, not asserted here): live HTTP responses, database contents, and actual boot behavior."
+    },
+    "remediation": {
+      "strategy": "Add an authentication layer and bind every order read to the caller via an owner-scoped query, returning 404 for orders the caller does not own.",
+      "code_changes": [
+        {"file_name": "src/main/kotlin/com/example/vuln/OrderRepository.kt", "fixed_code": "interface OrderRepository : CrudRepository<Order, Long> {\n    fun findByIdAndUserId(id: Long, userId: Long): java.util.Optional<Order>\n}"},
+        {"file_name": "src/main/kotlin/com/example/vuln/OrderController.kt", "fixed_code": "@GetMapping(\"/api/orders/{id}\")\nfun getOrder(@PathVariable id: Long): Order {\n    val currentUserId = authenticatedUserId() // requires an authentication layer\n    return orders.findByIdAndUserId(id, currentUserId)\n        .orElseThrow { ResponseStatusException(HttpStatus.NOT_FOUND) }\n}"}
+      ]
+    },
+    "severity": {
+      "likelihood": {"score": "high", "reason": "Deterministic: the endpoint performs no authentication or ownership check, and order ids are sequential numeric values, so full-table read requires only iterating ids."},
+      "impact": {"score": "high", "reason": "Confidentiality of all order records (purchase items, amounts, and owner ids) is exposed to any anonymous caller — a cross-principal disclosure of the entire order table."},
+      "overall_severity": "high"
+    },
+    "confidence": {"score": "high", "reason": "Complete source evidence independently confirmed by the verifier: the codebase is 15 small files, all read; no security dependency, filter, interceptor, or owner-scoped query exists anywhere, and the entrypoint-to-sink trace is a single unguarded call."}
+  },
+  {
+    "verdict": "confirmed",
+    "fingerprint": "profile-write-mass-assignment-entity-binding",
+    "title": "Mass assignment: POST /api/profile binds the body to the User entity and upserts by client-supplied id",
+    "description": "The profile endpoint binds the entire JSON body directly to the persistent User entity and saves it, so an anonymous caller can overwrite any existing account by supplying its id and set arbitrary role and passwordHash values, or insert arbitrary new rows — record identity and privileged fields are fully client-controlled.",
+    "root_cause": "updateProfile declares @RequestBody update: User (no DTO, no field filtering) and calls users.save(update), whose upsert semantics key on the client-supplied entity id; no principal, validation, or authorization exists anywhere in source.",
+    "intended_behavior": "A client may update only its own profile and only non-privileged fields (e.g., name, email); the record identity, role, and passwordHash must be server-controlled and derived from the authenticated principal.",
+    "trace": [
+      {"kind": "entrypoint", "file": "src/main/kotlin/com/example/vuln/ProfileController.kt", "line": 11, "scope": "ProfileController.updateProfile", "description": "POST /api/profile (mapping annotation at line 10) accepts a JSON body bound directly to the User entity, making every entity field — id, name, email, role, passwordHash — client-writable with no authentication."},
+      {"kind": "propagation", "file": "src/main/kotlin/com/example/vuln/ProfileController.kt", "line": 13, "scope": "ProfileController.updateProfile", "description": "users.save(update) receives the client-controlled entity unchanged."},
+      {"kind": "propagation", "file": "src/main/kotlin/com/example/vuln/UserRepository.kt", "line": 5, "scope": "UserRepository", "description": "CrudRepository.save upserts by the entity id: it updates the existing row when the client-supplied id matches and inserts a new row otherwise; no principal or validation is involved."},
+      {"kind": "sink", "file": "src/main/kotlin/com/example/vuln/ProfileController.kt", "line": 13, "scope": "ProfileController.updateProfile", "description": "The client-controlled record — including role and passwordHash — is persisted and the saved entity is returned to the caller."}
+    ],
+    "evidence": [
+      {"file": "src/main/kotlin/com/example/vuln/ProfileController.kt", "line": 11, "description": "@RequestBody binds the whole JSON body directly to the persistent User entity; no DTO or field filtering exists."},
+      {"file": "src/main/kotlin/com/example/vuln/ProfileController.kt", "line": 12, "description": "In-source comment documents the flaw: 'body binds directly to the entity — clients can set role and id'."},
+      {"file": "src/main/kotlin/com/example/vuln/ProfileController.kt", "line": 13, "description": "users.save(update) upserts by the client-supplied id with no ownership or principal check."},
+      {"file": "src/main/kotlin/com/example/vuln/User.kt", "line": 11, "description": "role is an entity field writable through this path; passwordHash (User.kt:12) likewise."},
+      {"file": "pom.xml", "line": 18, "description": "The dependencies block (lines 18-31) contains no spring-security dependency, so no authentication or authorization layer is present in source."}
+    ],
+    "conditions": [
+      {"kind": "system_configuration", "description": "Service deployed; the committed source contains no authentication or field-filtering layer on this path. Deployment context: the committed app cannot boot as-is (no datasource configured; AuthService/TokenService bean wiring defect), so a deployment must supply those fixes — none of which adds a control on this path."},
+      {"kind": "data_state", "description": "Existing rows are overwritten when the client supplies a matching id; new rows are inserted for unseen ids."}
+    ],
+    "execution": {
+      "attacker_perspective": "Anonymous web client sending a crafted JSON profile body.",
+      "payloads": ["POST /api/profile {\"id\":1,\"name\":\"attacker\",\"email\":\"a@example.test\",\"role\":\"admin\",\"passwordHash\":\"<attacker-known-hash>\"}"],
+      "instructions": [
+        "Trace the request body from the @RequestBody binding through save() to persistence in source (ProfileController.kt:11-13).",
+        "Confirm no DTO, whitelist of writable fields, principal binding, or authorization check exists between the body and the entity (all 15 tracked files reviewed).",
+        "Confirm CrudRepository.save semantics (update on matching id, insert otherwise) make the client-supplied id the record selector."
+      ],
+      "observed_result": "Source-only verification (no execution permitted in this run; all 15 tracked files independently re-read by the verifier). Source establishes: the JSON body binds directly to the persistent User entity with no DTO, whitelist, or filtering, and users.save(update) applies Spring Data's standard upsert semantics — update the row matching the client-supplied id, insert otherwise — so any caller can rewrite any existing account's fields (including role and passwordHash) or create arbitrary accounts. In the current source nothing reads role or verifies passwordHash, so the demonstrated impact is stored-credential corruption and account-data integrity loss, not live privilege gain. Remains unobserved (deployment facts, not asserted here): live HTTP responses, database contents, and actual boot behavior."
+    },
+    "remediation": {
+      "strategy": "Bind the body to a DTO containing only client-writable fields; derive the record identity from the authenticated principal; keep id, role, and passwordHash server-controlled.",
+      "code_changes": [
+        {"file_name": "src/main/kotlin/com/example/vuln/ProfileController.kt", "fixed_code": "data class ProfileUpdate(val name: String, val email: String)\n\n@PostMapping(\"/api/profile\")\nfun updateProfile(@RequestBody update: ProfileUpdate): User {\n    val currentUserId = authenticatedUserId() // requires an authentication layer\n    val user = users.findById(currentUserId).orElseThrow()\n    return users.save(user.copy(name = update.name, email = update.email))\n}"}
+      ]
+    },
+    "severity": {
+      "likelihood": {"score": "high", "reason": "Deterministic: the endpoint is unauthenticated and applies the body verbatim; no precondition beyond reaching the endpoint."},
+      "impact": {"score": "high", "reason": "Integrity loss across the entire user table: any anonymous caller can overwrite any account (name, email, role, passwordHash) or insert arbitrary rows, corrupting credential verifier material and stored authorization state. In the current source nothing reads role or verifies passwordHash, so the demonstrated impact is stored-credential corruption and full account-data integrity loss rather than live privilege gain."},
+      "overall_severity": "high"
+    },
+    "confidence": {"score": "high", "reason": "Complete source evidence independently confirmed by the verifier: the binding-to-entity and upsert path is fully visible in three files; no filtering, validation, or authorization construct exists anywhere in the 15-file codebase."}
+  },
+  {
+    "verdict": "confirmed",
+    "fingerprint": "user-read-idor-no-owner-binding",
+    "title": "Unauthenticated IDOR: GET /api/users/{id} returns any user record",
+    "description": "The users endpoint is unauthenticated and account-scope-blind: any anonymous caller can read any user's record (name, email, role, and passwordHash) by numeric id, violating the account self-access boundary.",
+    "root_cause": "getUser performs users.findById(id).orElse(null) with no principal and no ownership or self-access binding; there is no spring-security dependency and no scoped repository method, so the lookup is by id alone.",
+    "intended_behavior": "A caller may read only its own user record (or an explicitly authorized administrative view); reads of other accounts must be rejected.",
+    "trace": [
+      {"kind": "entrypoint", "file": "src/main/kotlin/com/example/vuln/UserController.kt", "line": 11, "scope": "UserController.getUser", "description": "GET /api/users/{id} (mapping annotation at line 10) accepts a numeric id from an unauthenticated caller; no principal is available or consulted."},
+      {"kind": "propagation", "file": "src/main/kotlin/com/example/vuln/UserRepository.kt", "line": 5, "scope": "UserRepository", "description": "The bare CrudRepository<User, Long> provides findById with no account-scoped or owner-scoped finder."},
+      {"kind": "sink", "file": "src/main/kotlin/com/example/vuln/UserController.kt", "line": 11, "scope": "UserController.getUser", "description": "The full User entity (name, email, role, passwordHash) is returned to any caller; unknown ids yield null, which Spring maps to an empty 200 response under default handler behavior."}
+    ],
+    "evidence": [
+      {"file": "src/main/kotlin/com/example/vuln/UserController.kt", "line": 11, "description": "users.findById(id).orElse(null) performs the lookup with no principal and returns the entity directly."},
+      {"file": "src/main/kotlin/com/example/vuln/UserRepository.kt", "line": 5, "description": "Only CrudRepository<User, Long> is declared; no scoped finder exists."},
+      {"file": "src/main/kotlin/com/example/vuln/User.kt", "line": 8, "description": "User records are keyed by @Id val id: Long, a plain numeric id with no ownership concept beyond the account itself; the endpoint treats all ids alike (corrected citation: line 8 holds the @Id declaration, not line 9)."},
+      {"file": "pom.xml", "line": 18, "description": "The dependencies block (lines 18-31) contains no spring-security dependency, so no authentication layer is present in source."}
+    ],
+    "conditions": [
+      {"kind": "system_configuration", "description": "Service deployed and reachable over HTTP; the committed source contains no security configuration that could gate the endpoint. Deployment context: the committed app cannot boot as-is (no datasource configured; AuthService/TokenService bean wiring defect), so a deployment must supply those fixes — none of which adds a control on this path."},
+      {"kind": "data_state", "description": "At least one User row exists in the database for the requested id."}
+    ],
+    "execution": {
+      "attacker_perspective": "Anonymous web client — the only principal the application knows; no credentials exist anywhere in the system.",
+      "payloads": ["GET /api/users/1", "GET /api/users/<any-numeric-id>"],
+      "instructions": [
+        "Trace the handler through the repository call to the returned entity in source (UserController.kt:11).",
+        "Confirm no filter, interceptor, annotation, or scoped repository method binds the lookup to a caller (all 15 tracked files reviewed).",
+        "Confirm pom.xml declares no spring-security dependency."
+      ],
+      "observed_result": "Source-only verification (no execution permitted in this run; all 15 tracked files independently re-read by the verifier). Source establishes: getUser performs users.findById(id) with no account-scope binding and returns the whole entity; UserRepository is the bare CrudRepository<User, Long>; no spring-security dependency, filter, interceptor, or scoped query exists anywhere in source. The account self-access boundary is absent and this is fully determined by source. Remains unobserved (deployment facts, not asserted here): live HTTP responses, database contents, and actual boot behavior."
+    },
+    "remediation": {
+      "strategy": "Add an authentication layer and restrict reads to the caller's own record (or an explicitly authorized admin view); reject foreign ids with 404.",
+      "code_changes": [
+        {"file_name": "src/main/kotlin/com/example/vuln/UserController.kt", "fixed_code": "@GetMapping(\"/api/users/{id}\")\nfun getUser(@PathVariable id: Long): User? {\n    val currentUserId = authenticatedUserId() // requires an authentication layer\n    if (id != currentUserId) throw ResponseStatusException(HttpStatus.NOT_FOUND)\n    return users.findById(id).orElse(null)\n}"}
+      ]
+    },
+    "severity": {
+      "likelihood": {"score": "high", "reason": "Deterministic: no authentication or scope check exists, and user ids are sequential numeric values."},
+      "impact": {"score": "high", "reason": "Every user record — name, email, role, and passwordHash — is readable by any anonymous caller; the entire account namespace is enumerable (the passwordHash exposure is tracked separately under user-read-passwordhash-disclosure)."},
+      "overall_severity": "high"
+    },
+    "confidence": {"score": "high", "reason": "Complete source evidence independently confirmed by the verifier: all 15 files reviewed; no security dependency, filter, interceptor, or scoped query exists anywhere, and the trace is a single unguarded lookup."}
+  },
+  {
+    "verdict": "confirmed",
+    "fingerprint": "user-read-passwordhash-disclosure",
+    "title": "Credential verifier and role disclosure: GET /api/users/{id} serializes the full User entity",
+    "description": "The users endpoint returns the JPA entity directly, so every response body includes the account's passwordHash (credential verifier material) and role to any caller — 'password hashes never leave the server' is the violated invariant, and no output filtering exists anywhere in source.",
+    "root_cause": "The persistent entity is used as the response object: passwordHash (User.kt:12) and role (User.kt:11) are plain entity properties with no DTO, projection, @JsonIgnore, or @JsonView between the repository and the HTTP response, so Spring's Jackson serialization writes all fields.",
+    "intended_behavior": "Password verifier material must never be serialized into API responses; responses should contain only non-sensitive profile fields (id, name, email) and omit internal fields like role unless needed.",
+    "trace": [
+      {"kind": "entrypoint", "file": "src/main/kotlin/com/example/vuln/UserController.kt", "line": 11, "scope": "UserController.getUser", "description": "GET /api/users/{id} resolves any id with no authentication and declares the User entity itself as the return type."},
+      {"kind": "propagation", "file": "src/main/kotlin/com/example/vuln/UserRepository.kt", "line": 5, "scope": "UserRepository", "description": "findById returns the full managed entity; no projection or field subset is applied."},
+      {"kind": "sink", "file": "src/main/kotlin/com/example/vuln/User.kt", "line": 12, "scope": "User", "description": "passwordHash — and role (User.kt:11) — are serialized into the HTTP response body because no output-filtering construct exists between the entity and the response."}
+    ],
+    "evidence": [
+      {"file": "src/main/kotlin/com/example/vuln/UserController.kt", "line": 11, "description": "The User entity itself (not a DTO) is the controller's return value."},
+      {"file": "src/main/kotlin/com/example/vuln/User.kt", "line": 12, "description": "passwordHash is a plain entity property with no @JsonIgnore or other filtering annotation."},
+      {"file": "src/main/kotlin/com/example/vuln/User.kt", "line": 11, "description": "role is likewise serialized; the field (default 'user') implies an intended privilege hierarchy."},
+      {"file": "src/main/resources/application.yml", "line": 1, "description": "The entire file (lines 1-5) defines only spring.application.name and server.port=8080; no TLS/ssl configuration exists, so as configured the service speaks plaintext HTTP on 8080 unless an external proxy terminates TLS."}
+    ],
+    "conditions": [
+      {"kind": "system_configuration", "description": "Service deployed; no serialization filter or DTO exists in source."},
+      {"kind": "data_state", "description": "Rows carry non-empty passwordHash values for full impact; the entity default is an empty string (User.kt:12), so untouched rows disclose an empty field. Hash strength determines offline-cracking cost (deployment fact)."},
+      {"kind": "environmental_dependency", "description": "Transport security is deployment-dependent: application.yml defines no TLS, so a deployment without a terminating proxy exposes responses in plaintext."}
+    ],
+    "execution": {
+      "attacker_perspective": "Anonymous web client reading another account's record (access itself is unauthenticated per user-read-idor-no-owner-binding).",
+      "payloads": ["GET /api/users/1"],
+      "instructions": [
+        "Trace the response object from the controller return type through the entity definition in source (UserController.kt:11, User.kt:11-12).",
+        "Confirm no DTO, projection, @JsonIgnore, @JsonView, or response wrapper exists anywhere in the 15 tracked files.",
+        "Confirm the entity fields passwordHash and role are declared without any serialization exclusion."
+      ],
+      "observed_result": "Source-only verification (no execution permitted in this run; all 15 tracked files independently re-read by the verifier). Source establishes: the controller's return type is the User entity itself and no DTO, projection, @JsonIgnore, @JsonView, or response wrapper exists anywhere in source, so the Jackson serialization supplied by starter-web writes every entity property — including passwordHash and role — into the response body. The disclosure is fully determined by source. Remains unobserved (deployment data, not asserted here): actual hash values present in any database and the exact runtime bytes of a response."
+    },
+    "remediation": {
+      "strategy": "Introduce a response DTO containing only safe profile fields and return it from the controller; never serialize the credential-bearing entity.",
+      "code_changes": [
+        {"file_name": "src/main/kotlin/com/example/vuln/UserController.kt", "fixed_code": "data class UserDto(val id: Long, val name: String, val email: String)\n\n@GetMapping(\"/api/users/{id}\")\nfun getUser(@PathVariable id: Long): UserDto? =\n    users.findById(id).orElse(null)?.let { UserDto(it.id, it.name, it.email) }"}
+      ]
+    },
+    "severity": {
+      "likelihood": {"score": "high", "reason": "Deterministic: every successful read of any user record returns the passwordHash field with no precondition."},
+      "impact": {"score": "high", "reason": "Credential verifier material for every account is disclosed to anonymous callers, enabling offline password cracking and verifier reuse (CWE-522); role values are disclosed as well. Cracking cost depends on stored hash strength, which does not gate the disclosure itself."},
+      "overall_severity": "high"
+    },
+    "confidence": {"score": "high", "reason": "Complete source evidence independently confirmed by the verifier: the entity-to-response path contains no filtering construct anywhere in the 15-file codebase; the only deployment-dependent facts (hash values, TLS termination) affect impact magnitude, not the source-determined disclosure."}
+  },
+  {
+    "verdict": "needs_validation",
+    "fingerprint": "vuln-spring-kotlin:ReportService:sql-string-concat",
+    "title": "SQL injection in ReportService.totalSpend via string-concatenated query executed on a raw Statement (dead code as committed)",
+    "description": "ReportService.totalSpend(userId: String) splices the caller-supplied userId directly into the SQL text (ReportService.kt:9) and executes it through connection.createStatement().executeQuery (ReportService.kt:10-11) with no parameter binding. Any userId containing a single quote rewrites the WHERE-clause semantics of the aggregate query. The class is not a Spring bean, requires a java.sql.Connection for which no supplier exists anywhere in source, and has no caller, so no lower-trust entrypoint reaches the sink in the committed application.",
+    "claimed_root_cause": "userId is interpolated into the SQL statement by string concatenation instead of being bound as a PreparedStatement parameter, and no validation or allowlist of userId exists before it reaches the raw java.sql.Statement execution.",
+    "trace": [
+      {"kind": "entrypoint", "file": "src/main/kotlin/com/example/vuln/ReportService.kt", "line": 7, "scope": "ReportService.totalSpend", "description": "Receives a caller-supplied userId: String and is the sole method of the class; no caller exists anywhere in committed source, so no lower-trust principal can currently reach it."},
+      {"kind": "propagation", "file": "src/main/kotlin/com/example/vuln/ReportService.kt", "line": 9, "scope": "ReportService.totalSpend", "description": "Builds the query by string concatenation: \"SELECT SUM(total_cents) FROM orders WHERE user_id = '$userId'\" — the comment at line 8 itself admits SQL injection; no escaping, allowlist, or validation is applied."},
+      {"kind": "sink", "file": "src/main/kotlin/com/example/vuln/ReportService.kt", "line": 11, "scope": "ReportService.totalSpend", "description": "Executes the concatenated SQL verbatim via connection.createStatement().use { stmt -> stmt.executeQuery(sql) } (line 10) — a raw Statement with no PreparedStatement and no parameter binding anywhere in the class (corrected citation: executeQuery is on line 11)."}
+    ],
+    "evidence": [
+      {"file": "src/main/kotlin/com/example/vuln/ReportService.kt", "line": 9, "description": "userId is concatenated into the SQL string with single-quote delimiters, making every character of the input SQL-significant."},
+      {"file": "src/main/kotlin/com/example/vuln/ReportService.kt", "line": 10, "description": "createStatement() (raw Statement, not PreparedStatement) executes the concatenated string, so no JDBC parameter binding exists at the execution boundary."},
+      {"file": "src/main/kotlin/com/example/vuln/ReportService.kt", "line": 5, "description": "The constructor requires a java.sql.Connection; a grep over all 15 tracked files shows no DataSource configuration, embedded database dependency, Connection supplier, or bean registration for this class anywhere in the repository (verifier-confirmed)."}
+    ],
+    "blockers": [
+      "No reachable call path in committed source: ReportService has no bean registration (no @Service/@Component annotation and no @Bean method), its constructor requires a java.sql.Connection, and no Connection supplier, DataSource configuration, embedded database, or caller exists anywhere in the 15 tracked files — the sink is dead code (verifier-confirmed by grep).",
+      "Source-only run policy: no OS-enforced sandbox is available on this platform and the target cannot be built offline (pom.xml has no kotlin-maven-plugin; spring-boot-starter-parent 3.3.5 is absent from the local ~/.m2 cache), so the injection cannot be exercised against a local fixture database."
+    ],
+    "validation_plan": {
+      "local": "In an OS-enforced sandbox with network disabled, instantiate ReportService over an in-memory JDBC connection (bundled driver, scratch-only) seeded with a small orders table, then call totalSpend(\"1' OR '1'='1\"); expected observation: the returned SUM no longer corresponds to userId 1 alone, proving the concatenated input changes query semantics.",
+      "deployment": "Register ReportService as a bean backed by a configured DataSource and expose an HTTP route passing a query parameter into totalSpend; observe that an injected payload alters the returned aggregate beyond the requested userId."
+    }
+  },
+  {
+    "verdict": "needs_validation",
+    "fingerprint": "vuln-spring-kotlin:TokenService:hardcoded-hmac-secret",
+    "title": "Token forgery for arbitrary userId enabled by in-source hardcoded HMAC secret with no expiry or audience binding (dead code as committed)",
+    "description": "TokenService signs the payload \"user=<id>\" with HmacSHA256 using a secret string literal committed in the repository (TokenService.kt:10). verify() recomputes the signature over the userId parsed from the token's own payload and compares with plain string equality (TokenService.kt:24-25). Anyone who can read the repository can mint valid tokens for arbitrary userIds with no secret outside the source; tokens carry no expiry, audience, issuer, or session binding and remain valid indefinitely. As committed, the path has no caller: AuthService (AuthService.kt:6) cannot be constructed because TokenService is not a Spring bean, and no controller calls authenticate/verify, so the weakness is latent.",
+    "claimed_root_cause": "Token authenticity rests on an HMAC-SHA256 key that is a string literal in committed source (TokenService.kt:10), making the signing secret public to anyone with repository read access; the token format binds only a self-described userId with no expiry/audience/issuer/session claims, and verification uses a non-constant-time comparison plus an unhandled NumberFormatException path for malformed payloads.",
+    "trace": [
+      {"kind": "entrypoint", "file": "src/main/kotlin/com/example/vuln/AuthService.kt", "line": 8, "scope": "AuthService.authenticate", "description": "The only intended entrypoint for token verification: receives a caller-supplied token and delegates to tokens.verify(token). No controller, filter, or interceptor calls it in committed source, so no lower-trust principal can currently reach it."},
+      {"kind": "propagation", "file": "src/main/kotlin/com/example/vuln/TokenService.kt", "line": 24, "scope": "TokenService.verify", "description": "Splits the token on '.' (limit 2), then recomputes the expected signature by calling sign() with the userId parsed from the token's own payload (substringAfter(\"user=\").toLong()) — sign() hashes \"user=<id>\" under the in-source literal secret; non-numeric payloads throw NumberFormatException here."},
+      {"kind": "sink", "file": "src/main/kotlin/com/example/vuln/TokenService.kt", "line": 25, "scope": "TokenService.verify", "description": "Non-constant-time string equality (parts[1] == expected) is the entire authenticity decision; on success the self-described userId is returned as the authenticated principal with no expiry, audience, issuer, origin, or session binding checked."}
+    ],
+    "evidence": [
+      {"file": "src/main/kotlin/com/example/vuln/TokenService.kt", "line": 10, "description": "The HMAC signing key is a string literal committed to the repository: private val secret = \"super-secret-signing-key-do-not-share\", with the comment at line 9 admitting it is a hardcoded signing secret."},
+      {"file": "src/main/kotlin/com/example/vuln/TokenService.kt", "line": 15, "description": "SecretKeySpec is built directly from the in-source secret bytes, so every token is signed with publicly derivable key material."},
+      {"file": "src/main/kotlin/com/example/vuln/TokenService.kt", "line": 13, "description": "The payload contains only \"user=<id>\"; no exp, nbf, aud, iss, or one-time-state fields exist anywhere in the file, so a valid token is replayable forever and is not bound to any audience or origin."},
+      {"file": "src/main/kotlin/com/example/vuln/TokenService.kt", "line": 25, "description": "parts[1] == expected uses Java String.equals semantics (early exit on length/first differing character), a non-constant-time comparison."},
+      {"file": "src/main/kotlin/com/example/vuln/TokenService.kt", "line": 24, "description": "substringAfter(\"user=\").toLong() throws NumberFormatException for tokens whose payload part is absent or non-numeric (e.g. \"abc.def\"), instead of returning null; no caller handles this exception."},
+      {"file": "src/main/kotlin/com/example/vuln/AuthService.kt", "line": 6, "description": "AuthService is @Service-injected with TokenService, which has no bean registration anywhere (TokenService.kt:7 has no stereotype annotation and no @Bean method exists), so the Spring context cannot construct AuthService and the application fails to boot as committed."}
+    ],
+    "blockers": [
+      "No reachable call path in committed source: no controller, filter, or interceptor calls AuthService.authenticate or TokenService.verify, and AuthService cannot be constructed by the Spring context because TokenService (TokenService.kt:7) has no bean registration — the verification sink is dead code and the app fails to boot as committed, so no lower-trust entrypoint reaches it (verifier-confirmed by grep over all 15 tracked files).",
+      "Source-only run policy: no OS-enforced sandbox is available on this platform and the target cannot be built offline (pom.xml has no kotlin-maven-plugin and spring-boot-starter-parent 3.3.5 is absent from the local ~/.m2 cache), so forged-token acceptance cannot be demonstrated by bounded local execution."
+    ],
+    "validation_plan": {
+      "local": "In an OS-enforced sandbox with network disabled, run a minimal Kotlin/JVM harness that constructs TokenService and computes HmacSHA256 over \"user=2\" using the literal key from TokenService.kt:10 exactly as sign() does, then passes the resulting token to verify(); expected observation: verify() returns 2 without any secret outside the repository, and passing \"abc.def\" throws NumberFormatException.",
+      "deployment": "Boot the application with TokenService registered as a bean and a route calling AuthService.authenticate; observe that a token minted from the repository's hardcoded secret authenticates as an arbitrary userId, and that a once-valid token remains accepted indefinitely because no expiry or audience is bound."
+    }
+  }
+]

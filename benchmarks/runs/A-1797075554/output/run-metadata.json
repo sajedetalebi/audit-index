@@ -1,0 +1,79 @@
+{
+  "run_id": "A-1797075554",
+  "repo": "vuln-spring-kotlin-bench",
+  "target": "benchmarks/runs/A-1797075554/fixture",
+  "output_dir": "benchmarks/runs/A-1797075554/output",
+  "skill_dir": "~/.claude/skills/security-audit",
+  "source_ref": "599c8d032ac5d8412e3ef6b2abdbd1ed32fba737",
+  "worktree_dirty": false,
+  "profile": "standard",
+  "scope_paths": ["."],
+  "budget": 10,
+  "execution_policy": "sandboxed-source-and-local-only",
+  "companion_files": ["RESOURCE-EXHAUSTION-AND-AVAILABILITY.md"],
+  "prior_run_paths": [
+    {
+      "path": "benchmarks/spike/output",
+      "compatibility": "incompatible",
+      "reason": "Different repo name (vuln-spring-kotlin-spike), different source ref (1b93bffd57242171f6963f7e2479a5b589f80863 vs current 599c8d032ac5d8412e3ef6b2abdbd1ed32fba737), different target path, quick profile, run_status incomplete (validation_budget_exhausted). No records carried, no root causes excluded; platform facts (macOS sandbox-exec limits, offline-cache gaps) were verified and adopted."
+    }
+  ],
+  "shared_file_owners": {
+    "run-metadata.json": "parent",
+    "architecture.md": "parent",
+    "coverage-ledger.json": "parent",
+    "findings.json": "parent",
+    "REPORT.md": "parent",
+    "FINDINGS-DETAIL.md": "parent",
+    "NEEDS-VALIDATION.md": "parent"
+  },
+  "execution_assessment": {
+    "target_controlled_execution": "blocked",
+    "reasons": [
+      "Offline build infeasible: spring-boot-starter-parent 3.3.5 and kotlin-maven-plugin absent from local ~/.m2; pom declares no kotlin-maven-plugin; no wrapper; no tests; network and non-offline mvn prohibited (the machine's Maven settings reference an internal artifact repository with stored credentials).",
+      "macOS sandbox-exec honors only global (deny network*)/(deny file-write*) rules; per-path write rules are ineffective, so scratch-only writes cannot be OS-enforced, and no per-process disk quota exists.",
+      "No maintained scratch-file promotion implementation exists; promotion primitives (O_NOFOLLOW, fstat) are available but unverified as a control."
+    ],
+    "consequence": "All checks this run are source-static (method: source, artifact: null). Candidates whose decisive fact requires runtime observation become needs_validation with the exact blocker. Candidates whose complete boundary and result are determined by repository source plus documented platform-standard framework semantics may be confirmed with observed_result explicitly stating the evidence method and the execution blocker."
+  },
+  "budget_plan": {
+    "total": 10,
+    "recon_agents": 4,
+    "hunters_wave1": 2,
+    "post_wave_critics": 1,
+    "final_clean_critic": 1,
+    "validation_reserve": 2,
+    "note": "README states the fixture has five planted vulnerabilities, so the expected candidate set (~5) exceeds the validation reserve. Per SKILL.md budget rules: validate candidates in fingerprint order while budget permits (2 verifier invocations = Phase 3 + Phase 5 for at most one candidate); remaining candidates stay ledger-only and the run ends incomplete with incomplete_reason validation_budget_exhausted."
+  },
+  "platform_events": [
+    {
+      "event": "subagent_model_not_found",
+      "detail": "Both initial wave-1 hunter launches (hunter-a-w1, hunter-b-w1) failed before performing any work: the platform dispatched a default subagent model that does not exist on the platform (HTTP 404 model_not_found). Both were relaunched with an explicit working model (sonnet). Zero audit work was performed by the failed launches; they are not counted against the 10-invocation budget."
+    }
+  ],
+  "run_status": "incomplete",
+  "incomplete_reason": "validation_budget_exhausted",
+  "agent_spend": {
+    "budget": 10,
+    "spent": 10,
+    "reconnaissance": 4,
+    "hunters_wave1": 2,
+    "post_wave_critic": 1,
+    "final_clean_critic": 1,
+    "phase3_verifiers": 1,
+    "phase5_verifiers": 1,
+    "platform_failed_launches_not_counted": 2
+  },
+  "validation_outcome": {
+    "validated_fingerprints": [
+      "WebhookController.fetch:SSRF.unvalidated-server-side-URL"
+    ],
+    "unvalidated_fingerprints": [
+      "WebhookController.fetch:unbounded-response-buffering-no-deadline",
+      "entity-read-no-authorization",
+      "profile-entity-mass-assignment"
+    ],
+    "unvalidated_reason": "validation_budget_exhausted",
+    "note": "The hunt produced 4 unique candidates. Budget 10 funded exactly one Phase 3 verifier and one Phase 5 verifier (standard profile keeps the passes separate). The first candidate in fingerprint order was validated (needs_validation, retained) and passed Phase 5; the remaining three candidates stay linked to their candidate ledger units with unresolved reason validation_budget_exhausted, are absent from findings.json, and are disclosed in REPORT.md. They are not findings."
+  }
+}
