@@ -1,11 +1,40 @@
 # Upstream security-audit skill pin
 
-Date: 2026-12-12
-Source: ~/.claude/skills/security-audit (installed 2026-11-30)
-Git/License: directory has no .git and no LICENSE locally; upstream fetch and license check remain open (spec milestone 1).
+The Cloudflare `security-audit` skill this tool integrates with is pinned
+to one exact upstream Git commit. Local copies are verified against the
+upstream tree by content hash; nothing is adopted from an unpinned copy.
 
-## File hashes (sha256)
+## Pin
 
+- **Upstream repo:** https://github.com/cloudflare/security-audit-skill
+- **Commit:** `c1c8a8c1471069fb0e188eeaff69b8e8db6564a8`
+  ("Clarify guidance and full audit modes", 2026-09-14)
+- **Path in tree:** `skills/security-audit/` (20 files)
+- **License:** MIT (Copyright 2025-2026 Cloudflare, Inc.)
+- **Verified:** 2026-12-13 — every one of the 20 local files
+  (`~/.claude/skills/security-audit/`, installed 2026-11-30) matches the
+  upstream blob at that commit exactly (git blob sha1 comparison, see
+  `docs/upstream/verify-pin.sh`).
+
+Upstream has moved since (HEAD is newer): this repo does **not** track
+upstream automatically. An upgrade is a deliberate act — update the pin
+above, re-verify, and re-run the benchmark arms that use the skill.
+
+## Re-verification
+
+```bash
+docs/upstream/verify-pin.sh ~/.claude/skills/security-audit
+```
+
+The script fetches only the pinned commit into a temp dir and compares
+sha256 of each local file against the upstream tree. Expected output:
+`OK: 20/20 files match commit <pinned sha>`.
+
+## File hashes (sha256 of the pinned copies)
+
+Local skill directory: `~/.claude/skills/security-audit`
+
+```
 7335a95c43554eadefcf03ece639291bb0e038c398a179299e3887ffe06bd2ef  ./AI-AND-LLM.md
 3ee4f00c6e8c9dcf6dd02dd5ac2a4ceb322e2085f3e9fbe79cf0c6330bc7ef83  ./ATTACK-CLASSES.md
 613f6b98f86083e045525c5b60154ffdab122bac35f1e05eb17488e6e453370c  ./CLIENT-SIDE.md
@@ -26,3 +55,12 @@ b892470cb89bb31f33403e050d4bdfbe2cdaef940ade1496fa65e32b2e129449  ./VALIDATION-A
 cfb9df26b03469a4279a70e7664a2a5434dd6f8c2c204e91f9b0aeb9dd71e648  ./validate-coverage-ledger.test.cjs
 e85f232e36bfac0f866f244da50376692d6b45c690beadcb00608b0e6c8b5283  ./validate-findings.cjs
 b92001117a92c4161d43777a0ba2fa182a8a4d97f2304cc8c0cee5331497b73b  ./validate-findings.test.cjs
+```
+
+## Verified facts
+
+- Upstream tree at the pinned commit: `skills/security-audit/` contains
+  exactly the 20 files above (verified via GitHub API recursive tree).
+- The local installation directory has no `.git` and no `LICENSE` of its
+  own; license facts above are taken from the upstream repo at the pinned
+  commit's branch (`main`), which declares MIT.
